@@ -1,0 +1,160 @@
+package dev.configpassage.core.yaml;
+
+import dev.configpassage.core.enums.Kind;
+import java.util.List;
+import java.util.Objects;
+import org.snakeyaml.engine.v2.common.ScalarStyle;
+import org.snakeyaml.engine.v2.events.CommentEvent;
+import org.snakeyaml.engine.v2.nodes.Tag;
+
+/** Дерево одного YAML-документа с типами значений, комментариями и координатами узлов. */
+public final class YamlDocument {
+    /**
+     * Синтаксическое вхождение в документе. У отображения дети чередуются парами «ключ, значение», у
+     * списка идут в исходном порядке.
+     */
+    public static final class Node {
+        /** Форма значения: скаляр, отображение или список. */
+        public final Kind kind;
+        /** Полное имя YAML-типа, используемое при сравнении и повторной печати. */
+        public final String tag;
+        /** Текст скаляра. У коллекции содержимое представлено дочерними узлами. */
+        public final String value;
+        /** Номер исходной строки, начиная с единицы. */
+        public final int line;
+        List<Node> children = List.of();
+        ScalarStyle style = ScalarStyle.PLAIN;
+        List<CommentEvent> before = List.of(), footer = List.of();
+        CommentEvent inline;
+        int start, end, column, commentEnd;
+        boolean flow;
+
+        /**
+         * Создаёт узел до того, как парсер привяжет к нему детей и смещения.
+         * @param kind синтаксический вид узла
+         * @param tag полный YAML-тег
+         * @param value текст скаляра или пустая строка для коллекции
+         * @param line номер строки начала узла, начиная с единицы
+         */
+        Node(Kind kind, String tag, String value, int line) {
+            this.kind = kind;
+            this.tag = tag;
+            this.value = value;
+            this.line = line;
+        }
+
+        /** {@return дети коллекции в исходном порядке или пустой список у скаляра} */
+        public List<Node> children() {
+            return children;
+        }
+
+        /** {@return использует ли исходный скаляр блочный стиль YAML, литеральный или свёрнутый} */
+        boolean blockScalar() {
+            return style == ScalarStyle.LITERAL || style == ScalarStyle.FOLDED;
+        }
+
+        /** {@return записана ли строка литеральным блоком YAML с индикатором |} */
+        public boolean isLiteralString() {
+            return style == ScalarStyle.LITERAL && Tag.STR.getValue().equals(tag);
+        }
+
+        /**
+         * Создаёт строку, при необходимости выбирая кавычки для обратимого сохранения в YAML.
+         * Например, введённый текст {@code false} должен остаться строкой при следующем чтении.
+         *
+         * @param text дословное содержимое новой строки
+         * @return строковый узел, готовый к печати
+         */
+        public static Node string(String text) {
+            Node node = new Node(Kind.SCALAR, Tag.STR.getValue(), Objects.requireNonNull(text), 1);
+            if (!Tag.STR.equals(YamlScalars.SCHEMA.getScalarResolver().resolve(text, true)) || text.contains("\n"))
+                node.style = ScalarStyle.DOUBLE_QUOTED;
+            return node;
+        }
+
+        /** Создаёт литеральную строку из текста без повторного разбора его как внешнего YAML. */
+        public static Node literal(String text) {
+            Node node = string(text);
+            node.style = ScalarStyle.LITERAL;
+            return node;
+        }
+
+        /** Меняет только тело строки, перенося комментарии поля цели. При том же тексте сохраняет исходный узел. */
+        public Node withLiteralText(String text) {
+            return isLiteralString() && value.equals(text) ? this : literal(text).withFieldComments(this);
+        }
+
+        /** {@return последний узел в порядке печати, от которого зависит граница с окончанием файла} */
+        Node lastLeaf() {
+            Node last = this;
+            while (!last.children.isEmpty()) last = last.children.getLast();
+            return last;
+        }
+
+        /** Заменяет детей в порядке миграции, сохраняя оформление и комментарии исходной коллекции. */
+        public Node withChildren(List<Node> contents) {
+            return new Node(this, List.copyOf(contents), this);
+        }
+
+        /** Подставляет значение со своими внутренними комментариями и внешними комментариями поля цели. */
+        public Node withFieldComments(Node original) {
+            return original == null || original == this ? this : new Node(this, children, original);
+        }
+
+        /** Копирует оформление для печати. Смещения в исходном файле принадлежат только разобранным узлам. */
+        private Node(Node content, List<Node> children, Node field) {
+            this(content.kind, content.tag, content.value, content.line);
+            this.children = children;
+            style = content.style;
+            flow = content.flow;
+            footer = content.footer;
+            before = field.before;
+            inline = field.inline;
+        }
+    }
+
+    /**
+     * Ошибка YAML с координатами от единицы. Сообщение предназначено для показа рядом с файлом и может
+     * описывать как синтаксис, так и некорректный ключ.
+     */
+    public static final class Problem extends RuntimeException {
+        public final int line;
+        public final int column;
+
+        /**
+         * Связывает диагностическое сообщение с местом в исходном потоке.
+         * @param line номер строки от единицы
+         * @param column номер столбца от единицы
+         * @param reason описание причины для пользователя
+         */
+        Problem(int line, int column, String reason) {
+            super(reason);
+            this.line = line;
+            this.column = column;
+        }
+
+        /** {@return ошибка с названием файла или путём ручного значения и координатами причины} */
+        public IllegalArgumentException at(String location) {
+            return new IllegalArgumentException(location + " · строка " + line + ", столбец " + column + " · " + getMessage(), this);
+        }
+    }
+
+    /** Корень документа или Java null для файла без значений, в том числе с одними комментариями. */
+    public final Node root;
+
+    /** Сохраняет корень разобранного файла вместе с оформлением. */
+    YamlDocument(Node root) {
+        this.root = root;
+    }
+
+    /**
+     * Разбирает один YAML-документ со строковыми ключами и проверяет его структуру.
+     * @param text полное содержимое файла
+     * @param checkCancelled проверка отмены на каждом событии парсера
+     * @throws Problem при ошибке синтаксиса, повторе ключа или неподдерживаемой конструкции
+     * @return разобранный документ, в том числе пустой
+     */
+    public static YamlDocument parse(String text, Runnable checkCancelled) {
+        return new YamlParser(text).parse(checkCancelled);
+    }
+}

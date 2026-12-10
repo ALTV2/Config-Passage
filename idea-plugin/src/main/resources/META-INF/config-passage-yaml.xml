@@ -1,0 +1,6 @@
+<idea-plugin>
+    <extensions defaultExtensionNs="com.intellij">
+        <languageInjectionContributor language="yaml" order="last"
+                implementationClass="dev.configpassage.idea.editor.EmbeddedYamlInjection"/>
+    </extensions>
+</idea-plugin>

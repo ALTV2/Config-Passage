@@ -1,0 +1,108 @@
+package dev.configpassage.idea.settings;
+
+import com.intellij.ide.util.PropertiesComponent;
+import com.intellij.openapi.components.PersistentStateComponent;
+import com.intellij.openapi.components.Service;
+import com.intellij.openapi.components.State;
+import com.intellij.openapi.components.Storage;
+import com.intellij.openapi.project.Project;
+import dev.configpassage.core.enums.Choice;
+import dev.configpassage.core.environment.EnvironmentConfig;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
+import org.jetbrains.annotations.NotNull;
+
+/**
+ * Хранит YAML с корнями контуров, исключениями и текстом заглушки в настройках проекта.
+ * Выбранное направление запоминается в личном рабочем пространстве пользователя.
+ */
+@Service(Service.Level.PROJECT)
+@State(name = "ConfigPassageEnvironments", storages = @Storage("configPassage.xml"))
+public final class EnvironmentSettings implements PersistentStateComponent<EnvironmentSettings.Data> {
+    /** Публичное поле сериализуется IDEA вместе с исходными комментариями и переносами строк. */
+    public static final class Data {
+        public String yaml = """
+                # Относительные пути считаются от каталога проекта.
+                environments:
+                  dev: dev
+                  test: test
+                  prod: prod
+                placeholder: "%s"
+                exclude: []
+                # Например: exclude: ["**/local.yaml", "generated/**"]
+                """.formatted(Choice.PLACEHOLDER_TEXT);
+    }
+
+    private static final String SOURCE = "ConfigPassage.lastReference";
+    private static final String TARGETS = "ConfigPassage.lastTargets";
+    private final Project project;
+    private final PropertiesComponent workspace;
+    private Data data = new Data();
+
+    /** IDEA создаёт сервис при первом обращении из этого проекта. */
+    public EnvironmentSettings(Project project) {
+        this.project = project;
+        workspace = PropertiesComponent.getInstance(project);
+    }
+
+    /** {@return состояние, которое IDEA запишет при сохранении настроек проекта} */
+    @Override
+    public @NotNull Data getState() {
+        return data;
+    }
+
+    /** Загружает ранее сохранённый YAML при открытии проекта. */
+    @Override
+    public void loadState(@NotNull Data saved) {
+        data = saved;
+    }
+
+    /** {@return сохранённый текст для редактора настроек} */
+    public String yaml() {
+        return data.yaml;
+    }
+
+    /** {@return эталон последнего подтверждённого запуска в рабочем пространстве пользователя} */
+    public String lastReference() {
+        return workspace.getValue(SOURCE);
+    }
+
+    /** {@return цели последнего подтверждённого запуска или пустой список для нового проекта} */
+    public List<String> lastTargets() {
+        return Objects.requireNonNullElse(workspace.getList(TARGETS), List.of());
+    }
+
+    /**
+     * Сохраняет подтверждённое направление в рабочем пространстве текущего пользователя.
+     * @param reference имя эталонного контура
+     * @param targets имена отмеченных целей в порядке отображения
+     */
+    public void remember(String reference, List<String> targets) {
+        workspace.setValue(SOURCE, reference);
+        workspace.setList(TARGETS, targets);
+    }
+
+    /**
+     * Разбирает YAML проекта, разрешая относительные корни от каталога открытого проекта.
+     * @param yaml полный текст из редактора настроек
+     * @return проверенные корни и правила для новой миграции
+     * @throws IllegalArgumentException если проект без локального корня или нарушена схема настроек
+     */
+    public EnvironmentConfig parse(String yaml) {
+        String base = project.getBasePath();
+        if (base == null) throw new IllegalArgumentException("Откройте проект с локальной корневой папкой");
+        return EnvironmentConfig.parse(yaml, Path.of(base));
+    }
+
+    /**
+     * Сохраняет исходный текст с комментариями только после успешного разбора.
+     * @param yaml подтверждённый пользователем текст настроек
+     * @return конфигурация, которую можно сразу передать в выбор контуров
+     */
+    public EnvironmentConfig update(String yaml) {
+        EnvironmentConfig config = parse(yaml);
+        data.yaml = yaml;
+        return config;
+    }
+}

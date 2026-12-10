@@ -1,0 +1,35 @@
+package dev.configpassage.idea.ui.decisions;
+
+import dev.configpassage.core.enums.Choice;
+import dev.configpassage.core.migration.MigrationPlan.Change;
+import dev.configpassage.core.migration.MigrationPlan.Decision;
+import java.awt.Component;
+import java.util.Map;
+import javax.swing.DefaultListCellRenderer;
+import javax.swing.JList;
+
+/** Показывает путь нового параметра и выбранное решение в стандартном оформлении списка IDEA. */
+final class ChangeRenderer extends DefaultListCellRenderer {
+    private final Map<Choice, String> labels;
+    private final Map<String, Decision> decisions;
+
+    /** Читает решения при перерисовке, сохраняя стандартные шрифт и цвета списка IDEA. */
+    ChangeRenderer(Map<String, Decision> decisions, String placeholder) {
+        labels = Map.of(Choice.REFERENCE, "из эталона", Choice.PLACEHOLDER, placeholder, Choice.CUSTOM, "своё");
+        this.decisions = decisions;
+        putClientProperty("html.disable", Boolean.TRUE);
+    }
+
+    /** Формирует видимую подпись строки и её описание для подсказки и экранного диктора. */
+    @Override
+    public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                            boolean selected, boolean focus) {
+        Change change = (Change) value;
+        Decision decision = decisions.get(change.path());
+        String label = change.displayPath() + (decision == null ? "" : "  ·  " + labels.get(decision.choice()));
+        super.getListCellRendererComponent(list, label, index, selected, focus);
+        setToolTipText("Только в эталоне · " + label);
+        getAccessibleContext().setAccessibleName(getToolTipText());
+        return this;
+    }
+}

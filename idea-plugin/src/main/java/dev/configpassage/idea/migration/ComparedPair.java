@@ -1,0 +1,83 @@
+package dev.configpassage.idea.migration;
+
+import dev.configpassage.core.enums.Choice;
+import dev.configpassage.core.migration.MigrationPlan;
+import dev.configpassage.core.migration.MigrationPlan.Decision;
+import dev.configpassage.core.migration.MigrationPlan.Preview;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.util.Map;
+
+/**
+ * Снимки эталона и одного целевого файла вместе с планами доступных режимов сравнения.
+ *
+ * @param reference общий для всех целей снимок эталона
+ * @param target снимок цели или {@code null}, если предстоит создать файл
+ * @param path абсолютный путь цели
+ * @param plan обычное сравнение с учётом значений цели
+ * @param fields план редактирования полей новой копии, доступен только при создании файла
+ * @param formatIssue причина, по которой нельзя перезаписать исходное оформление, или пустая строка
+ */
+public record ComparedPair(EditorSnapshot reference, EditorSnapshot target, Path path,
+                           MigrationPlan plan, MigrationPlan fields, String formatIssue) {
+    /**
+     * Предпросмотр для выбранных в одном контуре решений.
+     *
+     * @param pair пара снимков, на которых рассчитан результат
+     * @param preview итоговый текст и число незаполненных добавлений
+     * @param changed требуется ли запись, включая создание пустого файла
+     * @param issue причина запрета записи или пустая строка
+     */
+    public record Result(ComparedPair pair, Preview preview, boolean changed, String issue) {}
+
+    /** Снимает буфер цели и проверяет каталог назначения нового файла до открытия диалога. */
+    static ComparedPair read(EditorSnapshot reference, Path path, String placeholder, Runnable check) {
+        EditorSnapshot target = Files.notExists(path, LinkOption.NOFOLLOW_LINKS) ? null : EditorSnapshot.capture(path);
+        if (target == null) {
+            YamlFiles.prepareParent(path);
+        }
+
+        String original = target == null ? "" : target.text();
+        MigrationPlan plan = new MigrationPlan(reference.text(), original, placeholder, check);
+        MigrationPlan fields = target == null ? MigrationPlan.editableCopy(reference.text(), placeholder, check) : null;
+        String issue = target == null ? "" : YamlFiles.formatIssue(target.file());
+        return new ComparedPair(reference, target, path, plan, fields, issue);
+    }
+
+    /**
+     * Рассчитывает результат без записи в редактор или на диск.
+     *
+     * @param byField редактировать отдельные поля новой копии
+     * @param decisions подтверждённые решения для путей этого контура
+     * @param reorder восстановить порядок эталона
+     * @param check проверка отмены фонового расчёта
+     * @return текст, необходимость записи и причина возможной блокировки
+     */
+    public Result preview(boolean byField, Map<String, Decision> decisions, boolean reorder, Runnable check) {
+        Preview preview = (byField ? fields : plan).preview(decisions, reorder, check);
+        Decision root = decisions.get("$");
+        if (target == null && !byField && (plan.changes().isEmpty() || root != null && root.choice() == Choice.REFERENCE)) {
+            // При выборе всего файла сохраняем также заголовок и комментарии за пределами корня YAML.
+            preview = new Preview(reference.text(), 0);
+        }
+
+        boolean changed = target == null || !target.text().equals(preview.text());
+        String issue = target == null ? YamlFiles.creationIssue(path, reference.charset(), preview.text())
+                : target.writeIssue(preview.text(), changed, formatIssue);
+        return new Result(this, preview, changed, issue);
+    }
+
+    /** Проверяет, что отсутствие файла или версии его буфера и содержимого на диске ещё актуальны. */
+    boolean current(Path resolved) {
+        return path.equals(resolved) && (target == null ? Files.notExists(path, LinkOption.NOFOLLOW_LINKS) : target.current(path));
+    }
+
+    /** Повторяет изменяемые проверки доступа непосредственно перед записью подтверждённого результата. */
+    String writeIssue(Result result) {
+        if (target == null) {
+            return YamlFiles.creationIssue(path, reference.charset(), result.preview().text());
+        }
+        return result.changed() && !target.writable() ? EditorSnapshot.READ_ONLY : "";
+    }
+}
