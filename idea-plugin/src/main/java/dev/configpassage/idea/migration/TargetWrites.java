@@ -18,8 +18,23 @@ final class TargetWrites {
     private final List<EditorSnapshot> edited = new ArrayList<>();
     private final List<VirtualFile> created = new ArrayList<>();
 
+    /** Записывает подготовленные изменения. Ошибка в любом сервисе отменяет всю выполненную часть команды. */
+    void applyAll(List<ComparedPair.Result> updates) {
+        for (ComparedPair.Result result : updates) {
+            try {
+                apply(result.pair(), result.preview().text());
+            } catch (IOException | RuntimeException error) {
+                int previous = error.getSuppressed().length;
+                rollback(error);
+                String warning = error.getSuppressed().length == previous ? "" : ". Не все изменения удалось отменить";
+                throw new IllegalStateException("Не удалось применить " + result.pair().path()
+                        + ": " + error.getMessage() + warning, error);
+            }
+        }
+    }
+
     /** Запоминает прежнее состояние цели перед первым изменением её текста или каталога. */
-    void apply(ComparedPair pair, String text) throws IOException {
+    private void apply(ComparedPair pair, String text) throws IOException {
         EditorSnapshot target = pair.target();
         if (target == null) {
             createFile(pair, text);
@@ -64,7 +79,7 @@ final class TargetWrites {
     }
 
     /** Возвращает старые тексты и удаляет созданные узлы снизу вверх. Ошибки отката дополняют исходное исключение. */
-    void rollback(Throwable failure) {
+    private void rollback(Throwable failure) {
         for (EditorSnapshot snapshot : edited.reversed()) {
             try {
                 if (!snapshot.document().getText().equals(snapshot.text())) {

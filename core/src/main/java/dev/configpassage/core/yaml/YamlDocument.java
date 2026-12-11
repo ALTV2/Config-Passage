@@ -135,7 +135,20 @@ public final class YamlDocument {
 
         /** {@return ошибка с названием файла или путём ручного значения и координатами причины} */
         public IllegalArgumentException at(String location) {
-            return new IllegalArgumentException(location + " · строка " + line + ", столбец " + column + " · " + getMessage(), this);
+            return new LocatedProblem(location, this);
+        }
+    }
+
+    /** Ошибка конкретного документа. Имя и координаты можно показать отдельно, не разбирая текст сообщения. */
+    public static final class LocatedProblem extends IllegalArgumentException {
+        public final String location;
+        public final Problem problem;
+
+        /** Сохраняет исходную ошибку, чтобы вместо названия стороны можно было подставить имя контура. */
+        private LocatedProblem(String location, Problem problem) {
+            super(location + " · строка " + problem.line + ", столбец " + problem.column + " · " + problem.getMessage(), problem);
+            this.location = location;
+            this.problem = problem;
         }
     }
 

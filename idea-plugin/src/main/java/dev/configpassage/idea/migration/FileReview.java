@@ -4,8 +4,9 @@ import com.intellij.openapi.command.UndoConfirmationPolicy;
 import com.intellij.openapi.command.WriteCommandAction;
 import com.intellij.openapi.project.Project;
 import dev.configpassage.core.environment.EnvironmentConfig;
-import java.io.IOException;
-import java.nio.file.Files;
+import dev.configpassage.core.migration.MigrationPlan;
+import dev.configpassage.core.yaml.YamlDocument;
+import dev.configpassage.idea.migration.ComparedPair.Result;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -57,25 +58,32 @@ public final class FileReview {
         for (String target : targets) {
             check.run();
             Path path = config.file(target, relativePath);
-            pairs.put(target, readTarget(source, target, path, paths, config.placeholder(), check));
+            pairs.put(target, readTarget(source, reference, target, path, paths, config.placeholder(), check));
         }
 
         FileReview review = new FileReview(config, relativePath, reference, source, pairs);
-        review.checkAliases();
+        review.register(new BatchPaths());
         return review;
     }
 
     /** Исключает повторный путь и добавляет имя целевого контура к диагностике чтения или разбора. */
-    private static ComparedPair readTarget(EditorSnapshot source, String name, Path path, Set<Path> paths,
-                                           String placeholder, Runnable check) {
+    private static ComparedPair readTarget(EditorSnapshot source, String reference, String name, Path path,
+                                           Set<Path> paths, String placeholder, Runnable check) {
         if (!paths.add(path)) {
             throw new IllegalArgumentException("Повторяется путь контура: " + path);
         }
         try {
             return ComparedPair.read(source, path, placeholder, check);
+        } catch (YamlDocument.LocatedProblem error) {
+            throw error.problem.at(MigrationPlan.REFERENCE_LABEL.equals(error.location) ? reference : name);
         } catch (IllegalArgumentException ex) {
             throw new IllegalArgumentException(name + " · " + ex.getMessage(), ex);
         }
+    }
+
+    /** {@return путь файла от корня контура, общий для эталона и всех целей} */
+    public String relativePath() {
+        return relativePath;
     }
 
     /** {@return неизменяемое сопоставление имён целевых контуров и планов в порядке выбора} */
@@ -95,44 +103,52 @@ public final class FileReview {
      * @param results подтверждённый предпросмотр каждого целевого контура
      * @throws IllegalStateException если файл успел измениться или содержит нерешённые добавления
      */
-    public void apply(Project project, Map<String, ComparedPair.Result> results) {
-        if (!results.keySet().equals(pairs.keySet())) {
-            throw new IllegalArgumentException("Подготовьте все целевые контуры");
-        }
-
-        WriteCommandAction.writeCommandAction(project)
-                .withName("Config Propagation · " + relativePath)
-                .withGlobalUndo()
-                .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
-                .run(() -> applyChecked(results));
+    public void apply(Project project, Map<String, Result> results) {
+        applyAll(project, Map.of(this, results));
     }
 
-    /** Проверяет все снимки под блокировкой IDEA и передаёт журналу только готовые к записи результаты. */
-    private void applyChecked(Map<String, ComparedPair.Result> results) {
-        if (!reference.current(config.file(referenceName, relativePath))) {
-            throw stale(referenceName);
-        }
-        pairs.forEach((name, pair) -> validate(name, pair, results.get(name)));
-        checkAliases();
+    /**
+     * Применяет подтверждённые результаты всех файлов одной командой IDEA с общей отменой.
+     * Все пути, версии буферов и права повторно проверяются под блокировкой до первого изменения.
+     *
+     * @param project открытый проект, в историю которого попадёт команда
+     * @param batch по каждому файлу результаты всех его контуров, включая неизменённые
+     * @throws IllegalStateException если хотя бы один результат устарел, не готов или недоступен для записи
+     */
+    public static void applyAll(Project project, Map<FileReview, Map<String, Result>> batch) {
+        if (batch.isEmpty()) return;
+        String label = batch.size() == 1 ? batch.keySet().iterator().next().relativePath : "файлов: " + batch.size();
 
-        TargetWrites writes = new TargetWrites();
-        try {
-            for (String name : pairs.keySet()) {
-                ComparedPair.Result result = results.get(name);
-                if (result.changed()) {
-                    writes.apply(result.pair(), result.preview().text());
-                }
-            }
-        } catch (IOException | RuntimeException ex) {
-            writes.rollback(ex);
-            throw new IllegalStateException("Не удалось применить " + relativePath + ": " + ex.getMessage(), ex);
-        }
+        WriteCommandAction.writeCommandAction(project)
+                .withName("Config Propagation · " + label)
+                .withGlobalUndo()
+                .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
+                .run(() -> {
+                    BatchPaths paths = new BatchPaths();
+                    List<Result> updates = new ArrayList<>();
+                    batch.forEach((review, results) -> review.prepare(results, paths, updates));
+                    new TargetWrites().applyAll(updates);
+                });
+    }
+
+    /** Добавляет в журнал только изменения. Неизменившиеся цели тоже проходят проверку актуальности. */
+    private void prepare(Map<String, Result> results, BatchPaths paths, List<Result> updates) {
+        if (results == null || !results.keySet().equals(pairs.keySet()))
+            throw new IllegalArgumentException(relativePath + " · подготовьте все целевые контуры");
+        if (!reference.current(config.file(referenceName, relativePath))) throw stale(referenceName);
+
+        pairs.forEach((name, pair) -> {
+            Result result = results.get(name);
+            validate(name, pair, result);
+            if (result.changed()) updates.add(result);
+        });
+        register(paths);
     }
 
     /** Сверяет принадлежность результата текущей паре, полноту решений и доступность файла для записи. */
-    private void validate(String name, ComparedPair pair, ComparedPair.Result result) {
+    private void validate(String name, ComparedPair pair, Result result) {
         if (result == null || result.pair() != pair || result.preview().unresolved() != 0) {
-            throw new IllegalStateException(name + " · завершите выбор для новых значений");
+            throw new IllegalStateException(relativePath + " · " + name + " · завершите выбор для новых значений");
         }
         if (!pair.current(config.file(name, relativePath))) {
             throw stale(name);
@@ -140,37 +156,14 @@ public final class FileReview {
 
         String issue = result.issue().isEmpty() ? pair.writeIssue(result) : result.issue();
         if (!issue.isEmpty()) {
-            throw new IllegalStateException(name + " · " + issue);
+            throw new IllegalStateException(relativePath + " · " + name + " · " + issue);
         }
     }
 
-    /** На системах без атрибута unix:nlink проверяет, что физический файл не служит сразу двум контурам. */
-    private void checkAliases() {
-        Path source = reference.file().toNioPath();
-        if (source.getFileSystem().supportedFileAttributeViews().contains("unix")) {
-            return;
-        }
-
-        List<Path> existing = new ArrayList<>(List.of(source));
-        try {
-            for (ComparedPair pair : pairs.values()) {
-                if (pair.target() != null) {
-                    addDistinctFile(existing, pair.path());
-                }
-            }
-        } catch (IOException ex) {
-            throw new IllegalStateException("Не удалось проверить различие файлов: " + relativePath, ex);
-        }
-    }
-
-    /** Сравнивает новый путь по идентичности файла, в том числе на NTFS с жёсткими ссылками. */
-    private static void addDistinctFile(List<Path> existing, Path candidate) throws IOException {
-        for (Path path : existing) {
-            if (Files.isSameFile(path, candidate)) {
-                throw new IllegalStateException("Один файл выбран в нескольких контурах: " + candidate);
-            }
-        }
-        existing.add(candidate);
+    /** Сверяет все файлы с уже проверенными путями этой команды, включая эталоны соседних сервисов. */
+    private void register(BatchPaths paths) {
+        paths.add(reference.file().toNioPath(), reference);
+        for (ComparedPair pair : pairs.values()) paths.add(pair.path(), pair.target());
     }
 
     /** Возвращает ошибку с именем контура, который требуется перечитать после внешней правки. */

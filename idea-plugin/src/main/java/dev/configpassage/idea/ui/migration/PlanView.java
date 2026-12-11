@@ -17,6 +17,7 @@ import java.awt.BorderLayout;
 import java.awt.GridLayout;
 import java.util.function.Function;
 import javax.swing.ButtonGroup;
+import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JToggleButton;
 
@@ -24,7 +25,7 @@ import static dev.configpassage.idea.ui.support.DialogControls.heading;
 import static dev.configpassage.idea.ui.support.DialogControls.withSide;
 
 /** Встроенный diff IDEA для одного YAML-параметра или результата переноса. */
-final class PlanView {
+public final class PlanView {
     private final Project project;
     private final DiffRequestPanel panel;
     private final LatestTask branchPreview;
@@ -34,7 +35,7 @@ final class PlanView {
     private final JToggleButton full = new JToggleButton("Весь файл");
 
     /** Создаёт компонент только для чтения и привязывает его ресурсы к окну миграции. */
-    PlanView(Project project, Disposable parent, FileType fileType) {
+    public PlanView(Project project, Disposable parent, FileType fileType) {
         this.project = project;
         this.fileType = fileType;
         branchPreview = new LatestTask(project, parent);
@@ -46,8 +47,13 @@ final class PlanView {
         panel.getComponent().getAccessibleContext().setAccessibleName("Сравнение YAML");
     }
 
+    /** Возвращает встроенный diff без заголовка, если режим выбирается на панели самой таблицы. */
+    public JComponent editor() {
+        return panel.getComponent();
+    }
+
     /** Собирает заголовок и diff. Переключатели запрашивают фрагмент или полный результат у вкладки. */
-    JPanel component(Runnable showFragment, Runnable showFull) {
+    public JPanel component(Runnable showFragment, Runnable showFull) {
         ButtonGroup group = new ButtonGroup();
         group.add(fragment);
         group.add(full);
@@ -65,19 +71,19 @@ final class PlanView {
     }
 
     /** {@return показывает ли пользователь весь файл при текущем выборе} */
-    boolean fullFile() {
+    public boolean fullFile() {
         return full.isSelected();
     }
 
     /** Показывает путь выбранного фрагмента. При переходе на весь файл скрывает строку пути. */
-    void selectMode(String referencePath, boolean hasSelection) {
+    public void selectMode(String referencePath, boolean hasSelection) {
         (referencePath == null ? full : fragment).setSelected(true);
         fragment.setEnabled(hasSelection);
         path.showPath(referencePath);
     }
 
     /** Показывает одну ветку от корня в обоих редакторах, чтобы IDEA подсветила изменение внутри неё. */
-    void showChange(Function<Runnable, ChangeDiff> compute, String beforeTitle, String afterTitle) {
+    public void showChange(Function<Runnable, ChangeDiff> compute, String beforeTitle, String afterTitle) {
         message("Подготовка предпросмотра…");
         branchPreview.start(compute, diff -> panel.setRequest(new SimpleDiffRequest("Параметр",
                 content(diff.before()), content(diff.after()), beforeTitle, afterTitle)),
@@ -85,7 +91,7 @@ final class PlanView {
     }
 
     /** Показывает исходный текст цели рядом с полным результатом текущего набора решений. */
-    void showResult(String original, String result) {
+    public void showResult(String original, String result) {
         branchPreview.cancel();
         panel.setRequest(new SimpleDiffRequest("Перенос YAML", content(original),
                 content(result), "Текущая цель", "Результат"));
@@ -97,7 +103,7 @@ final class PlanView {
     }
 
     /** Заменяет устаревшие различия сообщением при смене выбора, во время расчёта или при ошибке. */
-    void message(String text) {
+    public void message(String text) {
         branchPreview.cancel();
         panel.setRequest(new MessageDiffRequest(text));
     }

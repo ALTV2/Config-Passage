@@ -3,17 +3,11 @@ package dev.configpassage.core.migration;
 import dev.configpassage.core.enums.Choice;
 import dev.configpassage.core.yaml.YamlDocument;
 import dev.configpassage.core.yaml.YamlDocument.Node;
-import dev.configpassage.core.yaml.YamlKeys;
 import dev.configpassage.core.yaml.YamlLayout;
-import dev.configpassage.core.yaml.embedded.EmbeddedYaml;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Deque;
-import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * План переноса одного относительного файла в один контур. При создании сопоставляет узлы эталона
@@ -21,6 +15,9 @@ import java.util.Objects;
  * {@link #preview} применяет текущий выбор к этому же сравнению и не записывает файл на диск.
  */
 public final class MigrationPlan {
+    /** Название исходной стороны до привязки ошибки YAML к конкретному контуру. */
+    public static final String REFERENCE_LABEL = "Эталон";
+
     /**
      * Добавление или редактируемое поле новой копии.
      *
@@ -32,7 +29,17 @@ public final class MigrationPlan {
      * @param literalText следует ли трактовать ручной ввод как текст внутри литерала
      */
     public record Change(String path, String referencePath, String displayPath, String reference,
-                         String referenceSnippet, boolean literalText) {}
+                         String referenceSnippet, boolean literalText) {
+        /** {@return содержимое литерала без внешнего отступа или самостоятельное значение YAML} */
+        public String valueText() {
+            return literalText ? referenceSnippet : reference;
+        }
+
+        /** При повторном вводе восстанавливает ручную правку. Для остальных решений предлагает эталон. */
+        public String initialText(Decision previous) {
+            return previous != null && previous.choice() == Choice.CUSTOM ? previous.yaml() : valueText();
+        }
+    }
 
     /**
      * Решение для одного пути и одного контура.
@@ -94,9 +101,7 @@ public final class MigrationPlan {
     private final String placeholder;
     private final YamlLayout target;
     private final ComparedNode root;
-    private final List<ComparedNode> traversal = new ArrayList<>();
-    private final Map<String, ComparedNode> decisionNodes = new HashMap<>();
-    private final List<Change> changes;
+    private final PlanIndex index;
 
     /** Разбирает оба файла с проверкой отмены и запоминает различия в порядке обхода эталона. */
     public MigrationPlan(String reference, String target, Runnable check) {
@@ -113,7 +118,7 @@ public final class MigrationPlan {
      * @throws IllegalArgumentException при недопустимом YAML в одном из документов
      */
     public MigrationPlan(String reference, String target, String placeholder, Runnable check) {
-        this(parse("Эталон", reference, check), new YamlLayout(target, parse("Цель", target, check)), false, placeholder, check);
+        this(parse(REFERENCE_LABEL, reference, check), new YamlLayout(target, parse("Цель", target, check)), false, placeholder, check);
     }
 
     /** Создаёт редактируемую копию для отсутствующего файла. Каждое поле по умолчанию берётся из эталона. */
@@ -123,7 +128,7 @@ public final class MigrationPlan {
 
     /** Создаёт редактируемую копию с той же заглушкой, что у остальных целей проекта. */
     public static MigrationPlan editableCopy(String reference, String placeholder, Runnable check) {
-        YamlDocument source = parse("Эталон", reference, check);
+        YamlDocument source = parse(REFERENCE_LABEL, reference, check);
         return new MigrationPlan(source, new YamlLayout(reference, source), true, placeholder, check);
     }
 
@@ -133,39 +138,36 @@ public final class MigrationPlan {
         this.target = target;
         this.editFields = editFields;
         root = ComparedNode.root(referenceDocument.root, target.doc.root);
-        changes = compare(check);
-    }
-
-    /** Запоминает порядок узлов для сборки цели и выделяет различия для списка решений. */
-    private List<Change> compare(Runnable check) {
-        YamlKeys keys = new YamlKeys();
-        EmbeddedYaml embedded = new EmbeddedYaml();
-        ChangeDetails details = new ChangeDetails();
-        List<Change> differences = new ArrayList<>();
-        Deque<ComparedNode> pending = new ArrayDeque<>(List.of(root));
-
-        while (!pending.isEmpty()) {
-            check.run();
-            ComparedNode node = pending.pop();
-            traversal.add(node);
-            node.compare(keys, embedded, editFields, placeholder, check).reversed().forEach(pending::push);
-            if (requiresDecision(node)) {
-                differences.add(details.describe(node, check));
-                decisionNodes.put(node.path, node);
-            }
-        }
-
-        return List.copyOf(differences);
-    }
-
-    /** {@return входит ли узел в список доступных решений этого плана} */
-    private boolean requiresDecision(ComparedNode node) {
-        return editFields ? node.editableLeaf() : node.isAddition();
+        index = new PlanIndex(root, editFields, placeholder, check);
     }
 
     /** {@return изменится ли структура цели с учётом выбранного порядка и ещё не заполненных добавлений} */
     public boolean needsMigration(boolean reorder) {
-        return !changes.isEmpty() || traversal.stream().anyMatch(node -> node.hasAutomaticChange(reorder));
+        return !index.changes().isEmpty() || hasAutomaticChanges(reorder);
+    }
+
+    /** {@return есть ли удаление или включённая перестановка общих элементов, независимо от добавлений} */
+    public boolean hasAutomaticChanges(boolean reorder) {
+        return index.hasAutomaticChanges(reorder);
+    }
+
+    /**
+     * Возвращает координаты узла от корня эталона. Лексикографическое сравнение массивов восстанавливает
+     * общий порядок строк, даже если на разных контурах отсутствуют разные ветки.
+     *
+     * @param change изменение из текущего плана
+     * @return новый массив индексов, пустой для корневого узла
+     * @throws IllegalArgumentException если путь не входит в план
+     */
+    public int[] referencePosition(Change change) {
+        ComparedNode node = index.decision(change.path());
+        if (node == null) throw new IllegalArgumentException("Нет решения по пути " + change.path());
+        return node.referencePosition();
+    }
+
+    /** {@return краткие значения цели для сопоставленных путей эталона. Отсутствующих полей в карте нет} */
+    public Map<String, String> existingValues(Set<String> referencePaths, Runnable check) {
+        return index.existingValues(referencePaths, check);
     }
 
     /** Указывает имя стороны и координаты, по которым можно найти ошибку входного файла. */
@@ -184,12 +186,12 @@ public final class MigrationPlan {
 
     /** {@return добавления в порядке эталона. Каждая новая ветка занимает одну строку} */
     public List<Change> changes() {
-        return changes;
+        return index.changes();
     }
 
     /** {@return доступен ли для дополнения по этому пути предпросмотр строки вложенного списка} */
     public boolean nestedListAddition(String path) {
-        ComparedNode item = decisionNodes.get(path);
+        ComparedNode item = index.decision(path);
         return item != null && item.nestedListAddition();
     }
 
@@ -197,30 +199,23 @@ public final class MigrationPlan {
      * а при редактировании копии сравнивает исходное значение с выбранным. */
     public ChangeDiff previewChange(String path, Decision decision, boolean reorder, Runnable check) {
         check.run();
-        ComparedNode node = decisionNodes.get(path);
+        ComparedNode node = index.decision(path);
         if (node == null) throw new IllegalArgumentException("Нет параметра для предпросмотра: " + path);
-        Node value = decision == null ? node.reference : resolve(node, decision, check);
+        Node value = previewValue(node, decision, check);
         if (node.nestedListAddition())
             return BranchPreview.compare(node.parent, node.parent.target, node.groupWithItem(value, reorder, check), check);
         return BranchPreview.compare(node, node.target, value, check);
     }
 
-    /**
-     * Показывает выбранное добавление внутри его группы. Элементы остальных групп не печатаются.
-     *
-     * @param path путь нового элемента в текущем плане
-     * @param decision выбранное решение или {@code null} для предпросмотра эталонного значения
-     * @param reorder выбрать позицию вставки относительно соседей в эталоне
-     * @param check проверка отмены разбора ручного значения и печати обеих сторон
-     * @return сравнение одной группы с исходными значениями именно этой цели
-     */
+    /** Показывает исходную и дополненную группу без соседних групп. При отсутствии решения
+     * вставляет значение эталона с учётом выбранного порядка. */
     public ListItemDiff previewListItem(String path, Decision decision, boolean reorder, Runnable check) {
-        ComparedNode item = decisionNodes.get(path);
+        ComparedNode item = index.decision(path);
         if (item == null || !item.nestedListAddition())
             throw new IllegalArgumentException("Нет нового элемента во вложенном списке: " + path);
 
         check.run();
-        Node value = decision == null ? item.reference : resolve(item, decision, check);
+        Node value = previewValue(item, decision, check);
         Node after = item.groupWithItem(value, reorder, check);
         return new ListItemDiff(ChangeDetails.fragment(item.parent, item.parent.target, check).text(),
                 ChangeDetails.fragment(item.parent, after, check).text());
@@ -236,31 +231,22 @@ public final class MigrationPlan {
      * @throws IllegalArgumentException при неподходящем содержимом ручного решения
      */
     public Preview preview(Map<String, Decision> decisions, boolean reorder, Runnable check) {
-        Map<ComparedNode, Node> values = new IdentityHashMap<>();
-        Map<String, Fragment> fragments = new HashMap<>();
-        int unresolved = 0;
-
-        for (ComparedNode node : traversal.reversed()) {
+        PreviewAssembler result = new PreviewAssembler(reorder, check);
+        for (ComparedNode node : index.bottomUp()) {
             check.run();
-            if (!requiresDecision(node)) {
-                values.put(node, node.assemble(values, reorder, check));
-                continue;
-            }
-
-            Decision decision = decisions.get(node.path);
-            Node value = resolve(node, decision, check);
-            if (value == null) {
-                unresolved++;
-                continue;
-            }
-
-            values.put(node, value);
-            if (decision != null && decision.choice() != Choice.REFERENCE) {
-                fragments.put(node.path, ChangeDetails.fragment(node, value, check));
+            if (index.requiresDecision(node)) {
+                Decision decision = decisions.get(node.path);
+                result.addDecision(node, decision, resolve(node, decision, check));
+            } else {
+                result.assemble(node);
             }
         }
-        String text = target.replaceRoot(values.get(root), check, true);
-        return new Preview(text, unresolved, Map.copyOf(fragments));
+        return result.finish(root, target);
+    }
+
+    /** Локальный diff до первого выбора показывает эталон. В полную запись невыбранное значение ещё не попадает. */
+    private Node previewValue(ComparedNode node, Decision decision, Runnable check) {
+        return decision == null ? node.reference : resolve(node, decision, check);
     }
 
     /** Реализует выбор значения. При отсутствии выбора наследует поле редактируемой копии
@@ -276,15 +262,8 @@ public final class MigrationPlan {
         };
     }
 
-    /**
-     * Принимает одно самостоятельное YAML-значение, в том числе скаляр {@code null}, список или объект.
-     *
-     * @param path путь параметра для диагностики ошибки
-     * @param yaml текст из редактора значений
-     * @param check проверка отмены во время разбора
-     * @return типизированный корень введённого значения
-     * @throws IllegalArgumentException для пустого ввода или ошибки синтаксиса
-     */
+    /** Разбирает одно самостоятельное YAML-значение, включая скаляр null, список или объект.
+     * При пустом вводе или синтаксической ошибке сообщает путь редактируемого параметра. */
     public static Node parseCustom(String path, String yaml, Runnable check) {
         Node value = yaml == null ? null : parse(path, yaml, check).root;
         if (value == null) throw new IllegalArgumentException(path + " · введите значение YAML, например null или \"\"");

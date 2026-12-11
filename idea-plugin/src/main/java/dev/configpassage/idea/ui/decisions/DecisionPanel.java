@@ -6,29 +6,20 @@ import dev.configpassage.core.enums.Choice;
 import dev.configpassage.core.migration.MigrationPlan.Change;
 import dev.configpassage.core.migration.MigrationPlan.Decision;
 import java.awt.BorderLayout;
-import java.awt.GridLayout;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.Consumer;
 import javax.swing.DefaultListModel;
-import javax.swing.JButton;
 import javax.swing.JCheckBox;
-import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.ToolTipManager;
-
-import static dev.configpassage.core.enums.Choice.CUSTOM;
-import static dev.configpassage.core.enums.Choice.PLACEHOLDER;
-import static dev.configpassage.core.enums.Choice.REFERENCE;
-import static dev.configpassage.idea.ui.support.DialogControls.button;
 
 /** Показывает добавления из эталона и запоминает решение для каждого нового пути. */
 public final class DecisionPanel extends JPanel {
@@ -38,8 +29,7 @@ public final class DecisionPanel extends JPanel {
     private final JBList<Change> list = new JBList<>(visibleChanges);
     private List<Change> changes = List.of();
     private boolean updatingRows;
-    private final JPanel buttons = new JPanel(new GridLayout(3, 1, 0, 2));
-    private final String placeholderHint;
+    private final DecisionButtons buttons;
     private final Project project;
     private final FileDecisions group;
     private boolean inherited;
@@ -58,16 +48,13 @@ public final class DecisionPanel extends JPanel {
                          FileDecisions group, String placeholderText) {
         super(new BorderLayout(4, 4));
         this.project = project;
-        placeholderHint = "Записать строку «" + placeholderText + "» вместо нового значения";
         this.group = group;
         this.onChange = onChange;
         this.onSelect = onSelect;
         if (group != null) group.add(this);
 
-        buttons.add(decisionButton("Взять из эталона", REFERENCE));
-        buttons.add(decisionButton("Ввести своё…", CUSTOM));
-        buttons.add(decisionButton("Вставить заглушку", PLACEHOLDER));
-
+        buttons = new DecisionButtons(placeholderText,
+                group == null ? null : () -> group.hasUnresolved(selected()), this::decide);
         configureList(placeholderText);
         onlyUnresolved.addActionListener(event -> refresh(selected() == null ? lastDecision() : selected()));
 
@@ -76,23 +63,12 @@ public final class DecisionPanel extends JPanel {
         add(buttons, BorderLayout.SOUTH);
     }
 
-    /** Основная часть кнопки действует в этой вкладке, стрелка открывает команду для выбранных контуров. */
-    private JComponent decisionButton(String label, Choice choice) {
-        JButton local = button(label, () -> decide(choice, false));
-        if (choice == PLACEHOLDER) local.setToolTipText(placeholderHint);
-        return group == null ? local : new SharedChoiceButton(local,
-                () -> group.hasUnresolved(selected()), () -> decide(choice, true));
-    }
-
     /** Запрашивает ручной ввод один раз. Отмена оставляет решения во всех контурах прежними. */
     private void decide(Choice choice, boolean shared) {
         Change change = selected();
         if (change == null || shared && !group.hasUnresolved(change)) return;
 
-        Optional<Decision> decision = choice == CUSTOM
-                ? ValueDialog.edit(project, change, decision(change), shared)
-                : Optional.of(new Decision(choice));
-        decision.ifPresent(value -> {
+        ValueDialog.choose(project, change, choice, decision(change), shared).ifPresent(value -> {
             if (shared) group.apply(change, value);
             else choose(change, value);
         });
@@ -110,6 +86,11 @@ public final class DecisionPanel extends JPanel {
         list.addListSelectionListener(event -> {
             if (!updatingRows && !event.getValueIsAdjusting()) onSelect.accept(selected());
         });
+        listenForRepeatClick();
+    }
+
+    /** Обрабатывает повторный выбор строки, для которого Swing не создаёт события смены выделения. */
+    private void listenForRepeatClick() {
         list.addMouseListener(new MouseAdapter() {
             /** Повторный щелчок по выбранной строке возвращает от полного файла к её фрагменту. */
             @Override

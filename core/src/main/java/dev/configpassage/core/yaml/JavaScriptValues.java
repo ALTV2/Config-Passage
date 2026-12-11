@@ -20,7 +20,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.snakeyaml.engine.v2.nodes.Tag;
 
-/** Переводит статические данные JS в типизированные узлы ядра. Не преобразует числа через double. */
+/**
+ * Преобразует статические объекты и массивы JavaScript в узлы ядра без исполнения скрипта.
+ * Диапазоны исходного текста позволяют сохранить имена полей, комментарии и точную запись чисел.
+ * Узлы из другого документа не получают доступ к этим диапазонам даже при совпадении значений.
+ */
 public final class JavaScriptValues {
     private static final int MAX_DEPTH = 256;
     private static final Pattern IDENTIFIER = Pattern.compile("[a-zA-Z_$][a-zA-Z0-9_$]*");
@@ -39,7 +43,13 @@ public final class JavaScriptValues {
     private final Map<Node, String> before = new IdentityHashMap<>(), after = new IdentityHashMap<>();
     private final Node root;
 
-    /** Читает ровно одно значение. Остаток текста вызывающий код проверяет как окончание скрипта. */
+    /**
+     * Разбирает первое значение, оставляя проверку окончания скрипта вызывающему коду.
+     * @param source текст с начала объекта или массива, без объявления переменной
+     * @param check проверка отмены перед чтением каждого узла
+     * @return разобранное значение и позиции фрагментов в исходной строке
+     * @throws IOException если встретилось выражение, недопустимый ключ или повтор поля
+     */
     public static JavaScriptValues read(String source, Runnable check) throws IOException {
         try (JsonParser parser = JSON.createParser(source)) {
             parser.nextToken();
@@ -94,23 +104,29 @@ public final class JavaScriptValues {
 
         while (!parser.nextToken().isStructEnd()) {
             int start = (int) parser.currentTokenLocation().getCharOffset();
-            Node key = null;
-            if (object) {
-                key = key(parser.currentName(), source.charAt(start));
-                children.add(key);
-                parser.nextToken();
-            }
-            Node child = readNode(parser, check);
-            children.add(child);
-            if (object) labels.put(key, source.substring(start, child.start));
-            Node member = object ? key : child;
+            Node member = readMember(parser, children, start, check);
             comments(cursor, start, previous, member);
             previous = member;
-            cursor = child.end;
+            cursor = children.getLast().end;
         }
         comments(cursor, (int) parser.currentTokenLocation().getCharOffset(), previous, null);
         result.children = List.copyOf(children);
         return result;
+    }
+
+    /** У объекта сохраняет исходное написание ключа вплоть до начала значения. У массива возвращает сам элемент. */
+    private Node readMember(JsonParser parser, List<Node> children, int start, Runnable check) throws IOException {
+        Node key = null;
+        if (parser.currentToken() == JsonToken.FIELD_NAME) {
+            key = key(parser.currentName(), source.charAt(start));
+            children.add(key);
+            parser.nextToken();
+        }
+        Node value = readNode(parser, check);
+        children.add(value);
+        if (key == null) return value;
+        labels.put(key, source.substring(start, value.start));
+        return key;
     }
 
     /** Однострочный комментарий после значения относится к этому полю, отдельная строка — к следующему. */
@@ -147,14 +163,13 @@ public final class JavaScriptValues {
     private void append(StringBuilder text, Node value, int depth, Runnable check) {
         check.run();
         if (depth > MAX_DEPTH) throw new IllegalArgumentException("Слишком глубокая вложенность JavaScript");
-        if (originals.contains(value)) {
-            text.append(source, value.start, value.end);
-            return;
-        }
-        if (value.kind == Kind.SCALAR) {
-            text.append(scalar(value));
-            return;
-        }
+        if (originals.contains(value)) text.append(source, value.start, value.end);
+        else if (value.kind == Kind.SCALAR) text.append(scalar(value));
+        else appendCollection(text, value, depth, check);
+    }
+
+    /** Для изменённой коллекции восстанавливает комментарии и разделители, сохраняя исходные дочерние значения. */
+    private void appendCollection(StringBuilder text, Node value, int depth, Runnable check) {
         boolean object = value.kind == Kind.MAP;
         text.append(object ? '{' : '[');
         List<Node> children = value.children();

@@ -10,12 +10,12 @@ import java.util.List;
 import java.util.Map;
 
 /** Удостоверяется, что разные позиции плана ссылаются на разные физические файлы. */
-final class FileIdentities {
+public final class FileIdentities {
     private final Map<Object, Path> byFileKey = new HashMap<>();
     private final Map<Long, List<Path>> bySize = new HashMap<>();
 
     /** Использует идентификатор файла, когда файловая система его возвращает, иначе сравнивает пути по размерной группе. */
-    void add(Path path, BasicFileAttributes attrs) throws IOException {
+    public void add(Path path, BasicFileAttributes attrs) throws IOException {
         Path previous = attrs.fileKey() == null
                 ? findSameFile(path, attrs.size()) : byFileKey.putIfAbsent(attrs.fileKey(), path);
         if (previous != null)

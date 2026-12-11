@@ -9,9 +9,8 @@ import dev.configpassage.idea.migration.ComparedPair;
 import dev.configpassage.idea.migration.FileReview;
 import dev.configpassage.idea.migration.MigrationQueue;
 import dev.configpassage.idea.ui.decisions.FileDecisions;
+import dev.configpassage.idea.ui.support.DialogControls;
 import dev.configpassage.idea.ui.support.LatestTask;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -63,13 +62,7 @@ public final class MigrationDialog extends DialogWrapper {
         view.tabs.addChangeListener(event -> updateStatus());
         init();
 
-        getWindow().addWindowListener(new WindowAdapter() {
-            /** Читает новые для VFS файлы с модальностью уже открытого окна. */
-            @Override
-            public void windowOpened(WindowEvent event) {
-                scan();
-            }
-        });
+        DialogControls.onOpen(getWindow(), this::scan);
     }
 
     /** {@return рабочая область с очередью файлов, вкладками контуров и предпросмотром} */

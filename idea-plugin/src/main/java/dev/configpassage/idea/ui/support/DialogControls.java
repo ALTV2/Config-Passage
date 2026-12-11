@@ -3,6 +3,9 @@ package dev.configpassage.idea.ui.support;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Font;
+import java.awt.Window;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -29,6 +32,17 @@ public final class DialogControls {
         JLabel label = new JLabel(title);
         label.setFont(label.getFont().deriveFont(Font.BOLD));
         return label;
+    }
+
+    /** Откладывает первое чтение VFS до показа диалога, когда IDEA уже установила его модальность. */
+    public static void onOpen(Window window, Runnable action) {
+        window.addWindowListener(new WindowAdapter() {
+            /** Запускает начальное сканирование один раз за время жизни окна. */
+            @Override
+            public void windowOpened(WindowEvent event) {
+                action.run();
+            }
+        });
     }
 
     /** Вспомогательные методы компоновки вызываются без создания экземпляра. */

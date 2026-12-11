@@ -30,9 +30,11 @@ final class SharedChoiceButton extends JPanel {
         super(new BorderLayout());
         this.available = available;
         JButton arrow = new JButton(AllIcons.General.ChevronLeft);
+        arrow.setPreferredSize(new Dimension(JBUI.scale(32), local.getPreferredSize().height));
         String hint = local.getText() + " · " + shared.getText();
         arrow.setToolTipText(hint);
         arrow.getAccessibleContext().setAccessibleName(hint);
+        local.addPropertyChangeListener("enabled", event -> arrow.setEnabled(local.isEnabled()));
         arrow.addActionListener(event -> showOptions());
 
         shared.addActionListener(event -> apply.run());

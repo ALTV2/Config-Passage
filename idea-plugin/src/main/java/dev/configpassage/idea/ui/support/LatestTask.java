@@ -15,8 +15,7 @@ import javax.swing.SwingWorker;
 /** Вычисляет результат в фоне и передаёт в поток Swing только результат последнего запроса. */
 public final class LatestTask {
     private final Project project;
-    private SwingWorker<?, Void> activeWorker;
-    private EmptyProgressIndicator progress;
+    private Request<?> active;
 
     /**
      * Связывает задачу с жизненным циклом окна и проекта.
@@ -37,43 +36,54 @@ public final class LatestTask {
      */
     public <T> void start(Function<Runnable, T> compute, Consumer<T> success, Consumer<Throwable> failure) {
         cancel();
-        // Для нового файла VFS передаёт события в EDT с модальностью фонового индикатора.
-        EmptyProgressIndicator indicator = new EmptyProgressIndicator(ModalityState.current());
-        progress = indicator;
-        activeWorker = new SwingWorker<T, Void>() {
-            /** Выполняет расчёт в фоне с проверкой отмены окна и проекта. */
-            @Override
-            protected T doInBackground() {
-                return ProgressManager.getInstance().runProcess(() -> compute.apply(() -> {
-                    if (isCancelled() || project.isDisposed()) throw new CancellationException();
-                }), indicator);
-            }
-
-            /** Доставляет результат в EDT, только если задача по-прежнему принадлежит открытому диалогу. */
-            @Override
-            protected void done() {
-                if (this != activeWorker) return;
-
-                activeWorker = null;
-                progress = null;
-                if (isCancelled() || project.isDisposed()) return;
-
-                if (state() == Future.State.FAILED) failure.accept(exceptionNow());
-                else success.accept(resultNow());
-            }
-        };
-        activeWorker.execute();
+        active = new Request<>(compute, success, failure);
+        active.execute();
     }
 
-    /**
-     * Отвязывает задачу до отмены, чтобы отложенный {@code done()} пропустил её результат.
-     */
+    /** Отвязывает запрос до отмены, чтобы даже синхронный вызов {@code done()} пропустил его результат. */
     public void cancel() {
-        SwingWorker<?, Void> workerToCancel = activeWorker;
-        activeWorker = null;
+        Request<?> request = active;
+        active = null;
+        if (request == null) return;
 
-        if (progress != null) progress.cancel();
-        progress = null;
-        if (workerToCancel != null) workerToCancel.cancel(true);
+        request.indicator.cancel();
+        request.cancel(true);
+    }
+
+    /** Один запуск со своим индикатором. Повторный запуск не меняет модальность уже работающего запроса. */
+    private final class Request<T> extends SwingWorker<T, Void> {
+        private final EmptyProgressIndicator indicator = new EmptyProgressIndicator(ModalityState.current());
+        private final Function<Runnable, T> compute;
+        private final Consumer<T> success;
+        private final Consumer<Throwable> failure;
+
+        /** Запоминает обработчики и текущую модальность окна до передачи работы фоновому потоку. */
+        private Request(Function<Runnable, T> compute, Consumer<T> success, Consumer<Throwable> failure) {
+            this.compute = compute;
+            this.success = success;
+            this.failure = failure;
+        }
+
+        /** При чтении нового файла VFS должна передавать события в открытый модальный диалог. */
+        @Override
+        protected T doInBackground() {
+            return ProgressManager.getInstance().runProcess(() -> compute.apply(this::checkCancelled), indicator);
+        }
+
+        /** Прерывает длительный обход файлов, когда окно отменило запрос или проект уже закрыт. */
+        private void checkCancelled() {
+            if (isCancelled() || project.isDisposed()) throw new CancellationException();
+        }
+
+        /** Доставляет результат в поток Swing только для последнего запроса ещё открытого проекта. */
+        @Override
+        protected void done() {
+            if (this != active) return;
+            active = null;
+            if (isCancelled() || project.isDisposed()) return;
+
+            if (state() == Future.State.FAILED) failure.accept(exceptionNow());
+            else success.accept(resultNow());
+        }
     }
 }

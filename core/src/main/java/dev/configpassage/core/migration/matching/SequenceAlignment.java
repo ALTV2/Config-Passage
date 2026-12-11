@@ -61,24 +61,30 @@ public final class SequenceAlignment {
                               String placeholder, Runnable check) {
         SequenceAlignment pairs = new SequenceAlignment(reference.size(), placeholder);
         if (reference.isEmpty() || target.isEmpty()) return pairs.targetIndices;
+        pairs.matchCompatibleItems(reference, target, keys, embedded, check);
+        pairs.matchPlaceholders(target, check);
+        return pairs.targetIndices;
+    }
+
+    /** Сначала разделяет языки и внешние типы. Внутри однородной группы действуют общие правила сравнения. */
+    private void matchCompatibleItems(List<Node> reference, List<Node> target, YamlKeys keys,
+                                      EmbeddedYaml embedded, Runnable check) {
         Predicate<Node> script = node -> node.isLiteralString() && JavaScriptConfig.recognizes(node.value);
         Predicate<Node> yaml = node -> embedded.document(node, check) instanceof YamlLayout;
         Predicate<Node> scalar = node -> node.kind == Kind.SCALAR;
 
         if (contains(reference, target, script) && contains(reference, target, yaml)) {
-            pairs.matchForm(reference, target, script, keys, embedded, check);
-            pairs.matchForm(reference, target, yaml, keys, embedded, check);
-            pairs.matchForm(reference, target, script.or(yaml).negate(), keys, embedded, check);
-            pairs.matchOpaqueText(reference, target, embedded, check);
+            matchForm(reference, target, script, keys, embedded, check);
+            matchForm(reference, target, yaml, keys, embedded, check);
+            matchForm(reference, target, script.or(yaml).negate(), keys, embedded, check);
+            matchOpaqueText(reference, target, embedded, check);
         } else if (contains(reference, target, scalar.negate())
                 && contains(reference, target, node -> embedded.document(node, check) != null)) {
-            pairs.matchForm(reference, target, scalar, keys, embedded, check);
-            pairs.matchForm(reference, target, scalar.negate(), keys, embedded, check);
+            matchForm(reference, target, scalar, keys, embedded, check);
+            matchForm(reference, target, scalar.negate(), keys, embedded, check);
         } else {
-            pairs.matchValues(reference, target, keys, embedded, check);
+            matchValues(reference, target, keys, embedded, check);
         }
-        pairs.matchPlaceholders(target, check);
-        return pairs.targetIndices;
     }
 
     /** Проверяет обе стороны, в том числе когда в эталоне остался только один из двух языков. */
@@ -100,12 +106,12 @@ public final class SequenceAlignment {
         List<Node> referenceViews = reference.stream().map(node -> embedded.view(node, check)).toList();
         List<Node> targetViews = target.stream().map(node -> embedded.view(node, check)).toList();
         matchEqual(referenceViews, targetViews, keys, check);
-        if (matchedTargets.cardinality() < Math.min(referenceViews.size(), targetViews.size())) {
-            matchUnique(uniqueContents(referenceViews, keys, check), uniqueContents(targetViews, keys, check));
-            BiPredicate<Integer, Integer> bothUnidentified = ObjectIdentity.match(referenceViews, targetViews, keys, this, check);
-            matchGaps(target.size(), check, (i, j, single) -> !isPlaceholder(target.get(j)) && canMatchByPosition(
-                    reference.get(i), target.get(j), referenceViews.get(i), targetViews.get(j), single, bothUnidentified.test(i, j)));
-        }
+        if (matchedTargets.cardinality() == Math.min(referenceViews.size(), targetViews.size())) return;
+
+        matchUnique(uniqueContents(referenceViews, keys, check), uniqueContents(targetViews, keys, check));
+        BiPredicate<Integer, Integer> bothUnidentified = ObjectIdentity.match(referenceViews, targetViews, keys, this, check);
+        matchGaps(target.size(), check, (i, j, single) -> !isPlaceholder(target.get(j)) && canMatchByPosition(
+                reference.get(i), target.get(j), referenceViews.get(i), targetViews.get(j), single, bothUnidentified.test(i, j)));
     }
 
     /** Сопоставляет элементы одной формы, чтобы равные деревья разных языков не вытесняли друг друга. */
@@ -117,11 +123,11 @@ public final class SequenceAlignment {
 
         List<Node> referenceItems = referencePositions.stream().map(reference::get).toList();
         List<Node> targetItems = targetPositions.stream().map(target::get).toList();
-        SequenceAlignment form = new SequenceAlignment(referenceItems.size(), placeholder);
-        form.matchValues(referenceItems, targetItems, keys, embedded, check);
+        SequenceAlignment subset = new SequenceAlignment(referenceItems.size(), placeholder);
+        subset.matchValues(referenceItems, targetItems, keys, embedded, check);
 
-        for (int i = 0; i < form.targetIndices.length; i++) {
-            int targetIndex = form.targetIndices[i];
+        for (int i = 0; i < subset.targetIndices.length; i++) {
+            int targetIndex = subset.targetIndices[i];
             if (targetIndex >= 0) link(referencePositions.get(i), targetPositions.get(targetIndex));
         }
     }

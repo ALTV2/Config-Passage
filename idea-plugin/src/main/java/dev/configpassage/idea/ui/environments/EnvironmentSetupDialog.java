@@ -5,6 +5,7 @@ import com.intellij.openapi.ui.DialogWrapper;
 import dev.configpassage.core.environment.EnvironmentConfig;
 import dev.configpassage.idea.settings.EnvironmentSettings;
 import dev.configpassage.idea.ui.migration.MigrationDialog;
+import dev.configpassage.idea.ui.table.TableMigrationDialog;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.nio.file.Path;
@@ -36,7 +37,7 @@ public final class EnvironmentSetupDialog extends DialogWrapper {
     private EnvironmentConfig config;
 
     /**
-     * Запрашивает эталон и цели, сохраняет подтверждённое направление и открывает очередь файлов.
+     * Запрашивает эталон и цели, сохраняет подтверждённое направление и открывает выбранный вид миграции.
      * Закрытие стартового диалога оставляет предыдущий выбор проекта в силе.
      * @param project открытый проект с локальными папками контуров
      */
@@ -47,7 +48,11 @@ public final class EnvironmentSetupDialog extends DialogWrapper {
         String source = (String) setup.reference.getSelectedItem();
         List<String> targets = setup.selectedTargets();
         setup.settings.remember(source, targets);
-        new MigrationDialog(project, setup.config, source, targets).show();
+
+        DialogWrapper migration = setup.settings.tableMode()
+                ? new TableMigrationDialog(project, setup.config, source, targets)
+                : new MigrationDialog(project, setup.config, source, targets);
+        migration.show();
     }
 
     /** Подключает проектные настройки и подставляет настроенные имена контуров. */
@@ -65,7 +70,7 @@ public final class EnvironmentSetupDialog extends DialogWrapper {
         reload(settings.lastReference(), settings.lastTargets());
     }
 
-    /** Перестраивает выбор после сохранения YAML, оставляя отмеченными сохранившиеся контуры. */
+    /** Перестраивает выбор после сохранения настроек, оставляя отмеченными сохранившиеся контуры. */
     private void reload(String previous, List<String> selected) {
         choices.clear();
         targets.removeAll();
@@ -149,7 +154,7 @@ public final class EnvironmentSetupDialog extends DialogWrapper {
         return reference;
     }
 
-    /** Размещает эталон, прокручиваемый список целей и вход в YAML-настройки. */
+    /** Размещает эталон, прокручиваемый список целей и вход в настройки. */
     @Override
     protected JComponent createCenterPanel() {
         JPanel panel = new JPanel(new BorderLayout(0, 12));

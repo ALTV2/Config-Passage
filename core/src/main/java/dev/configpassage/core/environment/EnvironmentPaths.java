@@ -40,11 +40,15 @@ final class EnvironmentPaths {
                 throw new IllegalArgumentException("Недопустимый тип файла или ссылка: " + current);
         }
 
-        // На Unix цель может делить содержимое даже с файлом вне выборки или в исключённом каталоге.
+        requireSingleLink(file);
+        return file;
+    }
+
+    /** На Unix исключает запись через жёсткую ссылку на файл, который может находиться вне выборки. */
+    private static void requireSingleLink(Path file) throws IOException {
         if (file.getFileSystem().supportedFileAttributeViews().contains("unix")
                 && ((Number) Files.getAttribute(file, "unix:nlink", NOFOLLOW_LINKS)).intValue() > 1)
             throw new IllegalArgumentException("Целевой файл имеет несколько жёстких ссылок: " + file);
-        return file;
     }
 
     /** Разбирает имя по правилам файловой системы контура. На Windows запрещает также пути от диска

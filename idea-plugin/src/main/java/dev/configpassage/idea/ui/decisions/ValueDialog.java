@@ -23,25 +23,26 @@ import javax.swing.JComponent;
 import static dev.configpassage.idea.ui.support.DialogControls.withSide;
 
 /** Редактирует одно значение YAML или текст блочного литерала. */
-final class ValueDialog extends DialogWrapper {
+public final class ValueDialog extends DialogWrapper {
     private final Document document;
     private final Editor editor;
     private final LatestTask validation;
     private final Change change;
 
     /**
-     * Начинает с прошлого ручного решения или значения эталона. Литерал возвращается с исходными переносами строк.
+     * Обрабатывает выбор в обоих режимах миграции. Редактор открывает только для ручного ввода.
      * @param project проект для выбора подсветки и размещения редактора
      * @param change текущее добавление с исходным типом и значением
+     * @param choice способ заполнения нового значения
      * @param previous предыдущее решение текущей цели или null
      * @param shared применяется ли ввод ко всем целям, где этот параметр ещё ожидает решения
      * @return подтверждённое решение или пустой результат при закрытии без подтверждения
      */
-    static Optional<Decision> edit(Project project, Change change, Decision previous, boolean shared) {
-        String initialText = change.literalText() ? change.referenceSnippet() : change.reference();
-        if (previous != null && previous.choice() == Choice.CUSTOM) initialText = previous.yaml();
+    public static Optional<Decision> choose(Project project, Change change, Choice choice,
+                                            Decision previous, boolean shared) {
+        if (choice != Choice.CUSTOM) return Optional.of(new Decision(choice));
 
-        ValueDialog dialog = new ValueDialog(project, change, initialText, shared);
+        ValueDialog dialog = new ValueDialog(project, change, change.initialText(previous), shared);
         if (!dialog.showAndGet()) return Optional.empty();
 
         String input = dialog.document.getText();
@@ -57,19 +58,25 @@ final class ValueDialog extends DialogWrapper {
         setOKButtonText("Подтвердить");
         setCancelButtonText("Отмена");
 
+        document = EditorFactory.getInstance().createDocument(initialText);
+        editor = createEditor(project);
+        init();
+    }
+
+    /** Привязывает редактор к окну. При закрытии IDEA освободит его вместе со слушателями документа. */
+    private Editor createEditor(Project project) {
         EditorFactory factory = EditorFactory.getInstance();
-        document = factory.createDocument(initialText);
         boolean script = change.literalText()
                 && ScriptHighlighting.matches(change.referencePath(), change.referenceSnippet());
         FileType type = script ? ScriptHighlighting.fileType()
                 : FileTypeManager.getInstance().getFileTypeByFileName("value.yaml");
-        editor = factory.createEditor(document, project, type, false);
+        Editor editor = factory.createEditor(document, project, type, false);
         Disposer.register(getDisposable(), () -> factory.releaseEditor(editor));
         editor.getComponent().setPreferredSize(JBUI.size(500, 190));
         editor.getContentComponent().getAccessibleContext()
                 .setAccessibleName(script ? "Значение JavaScript" : "Значение YAML");
         editor.getSelectionModel().setSelection(0, document.getTextLength());
-        init();
+        return editor;
     }
 
     /** Принимает текст литерала сразу, а для обычного значения сначала проверяет синтаксис YAML в фоне. */

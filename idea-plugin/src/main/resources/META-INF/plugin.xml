@@ -3,7 +3,7 @@
     <name>Config Propagation</name>
     <version>${project.version}</version>
     <vendor>Config Propagation</vendor>
-    <description>Migrate YAML files and embedded YAML and JavaScript configurations across project environments. Review new settings for each target, preview the results and apply one file at a time.</description>
+    <description>Migrate YAML files and embedded YAML and JavaScript configurations across project environments. Review new values per environment, preview the diff, and apply changes one file at a time or across services in a single table.</description>
     <idea-version since-build="${intellij.build}" until-build="263.*"/>
     <depends>com.intellij.modules.platform</depends>
     <depends optional="true" config-file="config-propagation-yaml.xml">org.jetbrains.plugins.yaml</depends>

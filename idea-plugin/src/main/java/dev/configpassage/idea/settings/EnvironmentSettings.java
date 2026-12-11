@@ -15,7 +15,7 @@ import org.jetbrains.annotations.NotNull;
 
 /**
  * Хранит YAML с корнями контуров, исключениями и текстом заглушки в настройках проекта.
- * Выбранное направление запоминается в личном рабочем пространстве пользователя.
+ * Направление и вид миграции запоминаются в личном рабочем пространстве пользователя.
  */
 @Service(Service.Level.PROJECT)
 @State(name = "ConfigPassageEnvironments", storages = @Storage("configPassage.xml"))
@@ -36,6 +36,7 @@ public final class EnvironmentSettings implements PersistentStateComponent<Envir
 
     private static final String SOURCE = "ConfigPassage.lastReference";
     private static final String TARGETS = "ConfigPassage.lastTargets";
+    private static final String TABLE_MODE = "ConfigPassage.tableMode";
     private final Project project;
     private final PropertiesComponent workspace;
     private Data data = new Data();
@@ -61,6 +62,11 @@ public final class EnvironmentSettings implements PersistentStateComponent<Envir
     /** {@return сохранённый текст для редактора настроек} */
     public String yaml() {
         return data.yaml;
+    }
+
+    /** {@return выбран ли табличный режим для этого проекта. По умолчанию файлы открываются по очереди} */
+    public boolean tableMode() {
+        return workspace.getBoolean(TABLE_MODE, false);
     }
 
     /** {@return эталон последнего подтверждённого запуска в рабочем пространстве пользователя} */
@@ -96,13 +102,13 @@ public final class EnvironmentSettings implements PersistentStateComponent<Envir
     }
 
     /**
-     * Сохраняет исходный текст с комментариями только после успешного разбора.
+     * Проверяет весь черновик до сохранения. Личный выбор интерфейса не попадает в общий YAML проекта.
      * @param yaml подтверждённый пользователем текст настроек
-     * @return конфигурация, которую можно сразу передать в выбор контуров
+     * @param tableMode открывать общую таблицу вместо очереди файлов
      */
-    public EnvironmentConfig update(String yaml) {
-        EnvironmentConfig config = parse(yaml);
+    public void update(String yaml, boolean tableMode) {
+        parse(yaml);
         data.yaml = yaml;
-        return config;
+        workspace.setValue(TABLE_MODE, tableMode, false);
     }
 }

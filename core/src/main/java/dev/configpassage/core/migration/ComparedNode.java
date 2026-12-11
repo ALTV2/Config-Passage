@@ -26,6 +26,7 @@ final class ComparedNode {
     int referenceIndex;
     ComparedNode parent;
     private EmbeddedDocument embeddedTarget;
+    private boolean removed, reordered;
     private List<ComparedNode> referenceOrder = List.of(), targetOrder;
 
     /** Сохраняет путь решения и ключ поля. В последовательности и у корня ключ отсутствует. */
@@ -96,6 +97,15 @@ final class ComparedNode {
         return referenceOrder;
     }
 
+    /** Индексы от корня эталона дают единый порядок для разных целей, включая ветки, отсутствующие целиком. */
+    int[] referencePosition() {
+        int depth = 0;
+        for (ComparedNode node = this; node.parent != null; node = node.parent) depth++;
+        int[] position = new int[depth];
+        for (ComparedNode node = this; node.parent != null; node = node.parent) position[--depth] = node.referenceIndex;
+        return position;
+    }
+
     /** Путь на стороне эталона одинаков во всех планах, даже когда индексы в целях различаются. */
     String referencePath() {
         Deque<String> segments = new ArrayDeque<String>();
@@ -110,9 +120,7 @@ final class ComparedNode {
 
     /** Удаление или смена порядка существует независимо от различий значений у общих листьев. */
     boolean hasAutomaticChange(boolean reorder) {
-        if (reference == null) return target != null;
-        return targetOrder != null && (reference.children().size() != target.children().size()
-                || reorder && !referenceOrder.equals(targetOrder));
+        return reference == null ? target != null : removed || reorder && reordered;
     }
 
     /** В копии эталона отдельно редактируются конечные значения и пустые коллекции. */
@@ -145,14 +153,22 @@ final class ComparedNode {
     private void indexChildren() {
         int size = target.kind == Kind.MAP ? target.children().size() / 2 : target.children().size();
         targetOrder = new ArrayList<>(Collections.nCopies(size, null));
+        int matched = 0;
 
         for (int i = 0; i < referenceOrder.size(); i++) {
             ComparedNode child = referenceOrder.get(i);
             child.parent = this;
             child.referenceIndex = i;
-            if (child.target == null) targetOrder.add(child);
-            else targetOrder.set(child.targetIndex, child);
+            if (child.target == null) {
+                targetOrder.add(child);
+            } else {
+                // Новые элементы не сдвигают позиции при проверке порядка общих соседей.
+                reordered |= child.targetIndex != matched;
+                matched++;
+                targetOrder.set(child.targetIndex, child);
+            }
         }
+        removed = matched < size;
         targetOrder.removeIf(Objects::isNull);
     }
 
@@ -178,7 +194,7 @@ final class ComparedNode {
     }
 
     /** Возвращает точечный или экранированный сегмент пути для строкового ключа. */
-    private static String keySegment(String name) {
+    static String keySegment(String name) {
         if (SIMPLE_KEY.matcher(name).matches()) return "." + name;
         return "[\"" + name.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r") + "\"]";
     }
