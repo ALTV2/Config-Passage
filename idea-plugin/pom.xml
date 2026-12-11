@@ -14,9 +14,13 @@
     <name>Config Passage IntelliJ Plugin</name>
 
     <properties>
-        <idea.yaml>yaml</idea.yaml>
-        <idea.editor>app</idea.editor>
-        <idea.javac>${env.IDEA_HOME}/jbr/bin/javac</idea.javac>
+        <!-- Замените значение целиком на путь к папке IDEA с каталогами lib, plugins и jbr. -->
+        <idea.home>${user.home}/PATH_TO_IDEA</idea.home>
+
+        <!-- По умолчанию используется структура SDK IntelliJ IDEA 2026.2. -->
+        <idea.yaml>intellij.yaml</idea.yaml>
+        <idea.editor>intellij.platform.editor.ui</idea.editor>
+        <idea.javac>${idea.home}/jbr/bin/javac</idea.javac>
         <!-- JBR читает классы своей версии SDK. Версию байт-кода задаёт родительский POM. -->
         <maven.compiler.fork>true</maven.compiler.fork>
         <maven.compiler.executable>${idea.javac}</maven.compiler.executable>
@@ -34,6 +38,106 @@
             <version>26.0.2</version>
             <scope>provided</scope>
         </dependency>
+
+        <!-- IDEA предоставляет эти JAR при запуске. Они нужны только на этапе компиляции. -->
+        <dependency>
+            <groupId>local.idea</groupId>
+            <artifactId>intellij.platform.projectModel</artifactId>
+            <version>2026</version>
+            <scope>system</scope>
+            <systemPath>${idea.home}/lib/intellij.platform.projectModel.jar</systemPath>
+        </dependency>
+        <dependency>
+            <groupId>local.idea</groupId>
+            <artifactId>intellij.platform.core</artifactId>
+            <version>2026</version>
+            <scope>system</scope>
+            <systemPath>${idea.home}/lib/intellij.platform.core.jar</systemPath>
+        </dependency>
+        <dependency>
+            <groupId>local.idea</groupId>
+            <artifactId>intellij.platform.core.ui</artifactId>
+            <version>2026</version>
+            <scope>system</scope>
+            <systemPath>${idea.home}/lib/intellij.platform.core.ui.jar</systemPath>
+        </dependency>
+        <dependency>
+            <groupId>local.idea</groupId>
+            <artifactId>intellij.platform.ide</artifactId>
+            <version>2026</version>
+            <scope>system</scope>
+            <systemPath>${idea.home}/lib/intellij.platform.ide.jar</systemPath>
+        </dependency>
+        <dependency>
+            <groupId>local.idea</groupId>
+            <artifactId>intellij.platform.ide.core</artifactId>
+            <version>2026</version>
+            <scope>system</scope>
+            <systemPath>${idea.home}/lib/intellij.platform.ide.core.jar</systemPath>
+        </dependency>
+        <dependency>
+            <groupId>local.idea</groupId>
+            <artifactId>intellij.platform.diff</artifactId>
+            <version>2026</version>
+            <scope>system</scope>
+            <systemPath>${idea.home}/lib/intellij.platform.diff.jar</systemPath>
+        </dependency>
+        <dependency>
+            <groupId>local.idea</groupId>
+            <artifactId>intellij.platform.util.ui</artifactId>
+            <version>2026</version>
+            <scope>system</scope>
+            <systemPath>${idea.home}/lib/intellij.platform.util.ui.jar</systemPath>
+        </dependency>
+        <dependency>
+            <groupId>local.idea</groupId>
+            <artifactId>intellij.platform.analysis</artifactId>
+            <version>2026</version>
+            <scope>system</scope>
+            <systemPath>${idea.home}/lib/intellij.platform.analysis.jar</systemPath>
+        </dependency>
+        <dependency>
+            <groupId>local.idea</groupId>
+            <artifactId>util</artifactId>
+            <version>2026</version>
+            <scope>system</scope>
+            <systemPath>${idea.home}/lib/util.jar</systemPath>
+        </dependency>
+        <dependency>
+            <groupId>local.idea</groupId>
+            <artifactId>util_rt</artifactId>
+            <version>2026</version>
+            <scope>system</scope>
+            <systemPath>${idea.home}/lib/util_rt.jar</systemPath>
+        </dependency>
+        <dependency>
+            <groupId>local.idea</groupId>
+            <artifactId>util-8</artifactId>
+            <version>2026</version>
+            <scope>system</scope>
+            <systemPath>${idea.home}/lib/util-8.jar</systemPath>
+        </dependency>
+        <dependency>
+            <groupId>local.idea</groupId>
+            <artifactId>editor</artifactId>
+            <version>2026</version>
+            <scope>system</scope>
+            <systemPath>${idea.home}/lib/${idea.editor}.jar</systemPath>
+        </dependency>
+        <dependency>
+            <groupId>local.idea</groupId>
+            <artifactId>yaml</artifactId>
+            <version>2026</version>
+            <scope>system</scope>
+            <systemPath>${idea.home}/plugins/yaml/lib/${idea.yaml}.jar</systemPath>
+        </dependency>
+        <dependency>
+            <groupId>local.idea</groupId>
+            <artifactId>intellij.libraries.kotlinx.collections.immutable</artifactId>
+            <version>2026</version>
+            <scope>system</scope>
+            <systemPath>${idea.home}/lib/intellij.libraries.kotlinx.collections.immutable.jar</systemPath>
+        </dependency>
     </dependencies>
 
     <profiles>
@@ -41,148 +145,33 @@
             <id>macos</id>
             <activation><os><family>mac</family></os></activation>
             <properties>
-                <idea.javac>${env.IDEA_HOME}/jbr/Contents/Home/bin/javac</idea.javac>
+                <idea.javac>${idea.home}/jbr/Contents/Home/bin/javac</idea.javac>
             </properties>
         </profile>
         <profile>
             <id>windows</id>
             <activation><os><family>Windows</family></os></activation>
             <properties>
-                <idea.javac>${env.IDEA_HOME}/jbr/bin/javac.exe</idea.javac>
+                <idea.javac>${idea.home}/jbr/bin/javac.exe</idea.javac>
             </properties>
         </profile>
 
-        <!-- Без SDK Maven по-прежнему может прочитать проект и собрать один core. -->
         <profile>
-            <id>local-idea</id>
-            <activation>
-                <file><exists>${env.IDEA_HOME}/lib/intellij.platform.core.jar</exists></file>
-            </activation>
-            <dependencies>
-                <dependency>
-                    <groupId>local.idea</groupId>
-                    <artifactId>intellij.platform.projectModel</artifactId>
-                    <version>2026</version>
-                    <scope>system</scope>
-                    <systemPath>${env.IDEA_HOME}/lib/intellij.platform.projectModel.jar</systemPath>
-                </dependency>
-                <dependency>
-                    <groupId>local.idea</groupId>
-                    <artifactId>intellij.platform.core</artifactId>
-                    <version>2026</version>
-                    <scope>system</scope>
-                    <systemPath>${env.IDEA_HOME}/lib/intellij.platform.core.jar</systemPath>
-                </dependency>
-                <dependency>
-                    <groupId>local.idea</groupId>
-                    <artifactId>intellij.platform.core.ui</artifactId>
-                    <version>2026</version>
-                    <scope>system</scope>
-                    <systemPath>${env.IDEA_HOME}/lib/intellij.platform.core.ui.jar</systemPath>
-                </dependency>
-                <dependency>
-                    <groupId>local.idea</groupId>
-                    <artifactId>intellij.platform.ide</artifactId>
-                    <version>2026</version>
-                    <scope>system</scope>
-                    <systemPath>${env.IDEA_HOME}/lib/intellij.platform.ide.jar</systemPath>
-                </dependency>
-                <dependency>
-                    <groupId>local.idea</groupId>
-                    <artifactId>intellij.platform.ide.core</artifactId>
-                    <version>2026</version>
-                    <scope>system</scope>
-                    <systemPath>${env.IDEA_HOME}/lib/intellij.platform.ide.core.jar</systemPath>
-                </dependency>
-                <dependency>
-                    <groupId>local.idea</groupId>
-                    <artifactId>intellij.platform.diff</artifactId>
-                    <version>2026</version>
-                    <scope>system</scope>
-                    <systemPath>${env.IDEA_HOME}/lib/intellij.platform.diff.jar</systemPath>
-                </dependency>
-                <dependency>
-                    <groupId>local.idea</groupId>
-                    <artifactId>intellij.platform.util.ui</artifactId>
-                    <version>2026</version>
-                    <scope>system</scope>
-                    <systemPath>${env.IDEA_HOME}/lib/intellij.platform.util.ui.jar</systemPath>
-                </dependency>
-                <dependency>
-                    <groupId>local.idea</groupId>
-                    <artifactId>intellij.platform.analysis</artifactId>
-                    <version>2026</version>
-                    <scope>system</scope>
-                    <systemPath>${env.IDEA_HOME}/lib/intellij.platform.analysis.jar</systemPath>
-                </dependency>
-                <dependency>
-                    <groupId>local.idea</groupId>
-                    <artifactId>util</artifactId>
-                    <version>2026</version>
-                    <scope>system</scope>
-                    <systemPath>${env.IDEA_HOME}/lib/util.jar</systemPath>
-                </dependency>
-                <dependency>
-                    <groupId>local.idea</groupId>
-                    <artifactId>util_rt</artifactId>
-                    <version>2026</version>
-                    <scope>system</scope>
-                    <systemPath>${env.IDEA_HOME}/lib/util_rt.jar</systemPath>
-                </dependency>
-                <dependency>
-                    <groupId>local.idea</groupId>
-                    <artifactId>util-8</artifactId>
-                    <version>2026</version>
-                    <scope>system</scope>
-                    <systemPath>${env.IDEA_HOME}/lib/util-8.jar</systemPath>
-                </dependency>
-                <dependency>
-                    <groupId>local.idea</groupId>
-                    <artifactId>editor</artifactId>
-                    <version>2026</version>
-                    <scope>system</scope>
-                    <systemPath>${env.IDEA_HOME}/lib/${idea.editor}.jar</systemPath>
-                </dependency>
-                <dependency>
-                    <groupId>local.idea</groupId>
-                    <artifactId>yaml</artifactId>
-                    <version>2026</version>
-                    <scope>system</scope>
-                    <systemPath>${env.IDEA_HOME}/plugins/yaml/lib/${idea.yaml}.jar</systemPath>
-                </dependency>
-                <dependency>
-                    <groupId>local.idea</groupId>
-                    <artifactId>intellij.libraries.kotlinx.collections.immutable</artifactId>
-                    <version>2026</version>
-                    <scope>system</scope>
-                    <systemPath>${env.IDEA_HOME}/lib/intellij.libraries.kotlinx.collections.immutable.jar</systemPath>
-                </dependency>
-            </dependencies>
-        </profile>
-
-        <!-- С 2026.2 редактор выделен из app.jar, а JAR плагина YAML переименован. -->
-        <profile>
-            <id>split-editor</id>
-            <activation>
-                <file><exists>${env.IDEA_HOME}/lib/intellij.platform.editor.ui.jar</exists></file>
-            </activation>
+            <id>idea-2026.1</id>
             <properties>
-                <idea.editor>intellij.platform.editor.ui</idea.editor>
-                <idea.yaml>intellij.yaml</idea.yaml>
+                <idea.editor>app</idea.editor>
+                <idea.yaml>yaml</idea.yaml>
             </properties>
         </profile>
         <profile>
-            <id>split-concurrency</id>
-            <activation>
-                <file><exists>${env.IDEA_HOME}/lib/intellij.platform.concurrency.jar</exists></file>
-            </activation>
+            <id>idea-2026.3</id>
             <dependencies>
                 <dependency>
                     <groupId>local.idea</groupId>
                     <artifactId>intellij.platform.concurrency</artifactId>
                     <version>2026</version>
                     <scope>system</scope>
-                    <systemPath>${env.IDEA_HOME}/lib/intellij.platform.concurrency.jar</systemPath>
+                    <systemPath>${idea.home}/lib/intellij.platform.concurrency.jar</systemPath>
                 </dependency>
             </dependencies>
         </profile>
@@ -209,17 +198,13 @@
                         <id>check-local-idea</id>
                         <goals><goal>enforce</goal></goals>
                         <configuration>
-                            <failFast>true</failFast>
                             <rules>
-                                <requireProperty>
-                                    <property>env.IDEA_HOME</property>
-                                    <message>Задайте IDEA_HOME — абсолютный путь к папке IDEA с lib, plugins и jbr.</message>
-                                </requireProperty>
                                 <requireFilesExist>
-                                    <message>Укажите в IDEA_HOME полный путь к установленной IDEA 2026 с YAML и JBR. На macOS путь должен заканчиваться на .app/Contents.</message>
+                                    <message>Замените заглушку в idea.home в idea-plugin/pom.xml на абсолютный путь к IDEA. Для SDK 2026.1 или 2026.3 выберите профиль соответствующей версии.</message>
                                     <files>
-                                        <file>${env.IDEA_HOME}/lib/intellij.platform.core.jar</file>
-                                        <file>${env.IDEA_HOME}/plugins/yaml/lib/${idea.yaml}.jar</file>
+                                        <file>${idea.home}/lib/intellij.platform.core.jar</file>
+                                        <file>${idea.home}/lib/${idea.editor}.jar</file>
+                                        <file>${idea.home}/plugins/yaml/lib/${idea.yaml}.jar</file>
                                         <file>${idea.javac}</file>
                                     </files>
                                 </requireFilesExist>
