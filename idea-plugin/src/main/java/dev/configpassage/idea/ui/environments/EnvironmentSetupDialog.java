@@ -55,7 +55,7 @@ public final class EnvironmentSetupDialog extends DialogWrapper {
         super(project);
         this.project = project;
         settings = project.getService(EnvironmentSettings.class);
-        setTitle("Config Passage · контуры");
+        setTitle("Config Propagation · контуры");
         setOKButtonText("Начать миграцию");
         setCancelButtonText("Закрыть");
         reference.getAccessibleContext().setAccessibleName("Эталон");

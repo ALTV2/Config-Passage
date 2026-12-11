@@ -54,7 +54,7 @@ public final class MigrationDialog extends DialogWrapper {
         this.targets = List.copyOf(targets);
         loader = new LatestTask(project, getDisposable());
 
-        setTitle("Config Passage · миграция");
+        setTitle("Config Propagation · миграция");
         setCancelButtonText("Закрыть");
         setOKButtonText("Применить файл");
         view = new MigrationView(reference, targets.size());

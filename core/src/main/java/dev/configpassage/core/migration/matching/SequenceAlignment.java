@@ -4,7 +4,9 @@ import dev.configpassage.core.enums.Choice;
 import dev.configpassage.core.enums.Kind;
 import dev.configpassage.core.yaml.YamlDocument.Node;
 import dev.configpassage.core.yaml.YamlKeys;
+import dev.configpassage.core.yaml.YamlLayout;
 import dev.configpassage.core.yaml.embedded.EmbeddedYaml;
+import dev.configpassage.core.yaml.embedded.JavaScriptConfig;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -15,6 +17,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.snakeyaml.engine.v2.nodes.Tag;
@@ -58,16 +61,38 @@ public final class SequenceAlignment {
                               String placeholder, Runnable check) {
         SequenceAlignment pairs = new SequenceAlignment(reference.size(), placeholder);
         if (reference.isEmpty() || target.isEmpty()) return pairs.targetIndices;
-        boolean containsCollection = Stream.concat(reference.stream(), target.stream()).anyMatch(node -> node.kind != Kind.SCALAR);
-        if (containsCollection && Stream.concat(reference.stream(), target.stream())
-                .anyMatch(node -> embedded.document(node, check) != null)) {
-            pairs.matchForm(reference, target, true, keys, embedded, check);
-            pairs.matchForm(reference, target, false, keys, embedded, check);
+        Predicate<Node> script = node -> node.isLiteralString() && JavaScriptConfig.recognizes(node.value);
+        Predicate<Node> yaml = node -> embedded.document(node, check) instanceof YamlLayout;
+        Predicate<Node> scalar = node -> node.kind == Kind.SCALAR;
+
+        if (contains(reference, target, script) && contains(reference, target, yaml)) {
+            pairs.matchForm(reference, target, script, keys, embedded, check);
+            pairs.matchForm(reference, target, yaml, keys, embedded, check);
+            pairs.matchForm(reference, target, script.or(yaml).negate(), keys, embedded, check);
+            pairs.matchOpaqueText(reference, target, embedded, check);
+        } else if (contains(reference, target, scalar.negate())
+                && contains(reference, target, node -> embedded.document(node, check) != null)) {
+            pairs.matchForm(reference, target, scalar, keys, embedded, check);
+            pairs.matchForm(reference, target, scalar.negate(), keys, embedded, check);
         } else {
             pairs.matchValues(reference, target, keys, embedded, check);
         }
         pairs.matchPlaceholders(target, check);
         return pairs.targetIndices;
+    }
+
+    /** Проверяет обе стороны, в том числе когда в эталоне остался только один из двух языков. */
+    private static boolean contains(List<Node> reference, List<Node> target, Predicate<Node> condition) {
+        return Stream.concat(reference.stream(), target.stream()).anyMatch(condition);
+    }
+
+    /** Если у одной строки нет доступной структуры, сохраняет значение цели по прежним правилам для скаляров. */
+    private void matchOpaqueText(List<Node> reference, List<Node> target, EmbeddedYaml embedded, Runnable check) {
+        matchGaps(target.size(), check, (i, j, single) -> {
+            Node left = reference.get(i), right = target.get(j);
+            return left.kind == Kind.SCALAR && right.kind == Kind.SCALAR && !isPlaceholder(right)
+                    && (embedded.document(left, check) == null || embedded.document(right, check) == null);
+        });
     }
 
     /** Сначала ищет равные объекты и надёжные признаки, затем рассматривает соседние незанятые позиции. */
@@ -83,10 +108,13 @@ public final class SequenceAlignment {
         }
     }
 
-    /** Раздельно сопоставляет скаляры и коллекции смешанного списка, сохраняя исходные индексы. */
-    private void matchForm(List<Node> reference, List<Node> target, boolean scalar, YamlKeys keys, EmbeddedYaml embedded, Runnable check) {
-        List<Integer> referencePositions = positions(reference, scalar);
-        List<Integer> targetPositions = positions(target, scalar);
+    /** Сопоставляет элементы одной формы, чтобы равные деревья разных языков не вытесняли друг друга. */
+    private void matchForm(List<Node> reference, List<Node> target, Predicate<Node> include, YamlKeys keys,
+                           EmbeddedYaml embedded, Runnable check) {
+        List<Integer> referencePositions = positions(reference, include);
+        List<Integer> targetPositions = positions(target, include);
+        if (referencePositions.isEmpty() || targetPositions.isEmpty()) return;
+
         List<Node> referenceItems = referencePositions.stream().map(reference::get).toList();
         List<Node> targetItems = targetPositions.stream().map(target::get).toList();
         SequenceAlignment form = new SequenceAlignment(referenceItems.size(), placeholder);
@@ -99,9 +127,8 @@ public final class SequenceAlignment {
     }
 
     /** Возвращает исходные индексы элементов выбранной внешней формы. */
-    private static List<Integer> positions(List<Node> nodes, boolean scalar) {
-        return IntStream.range(0, nodes.size())
-                .filter(index -> (nodes.get(index).kind == Kind.SCALAR) == scalar).boxed().toList();
+    private static List<Integer> positions(List<Node> nodes, Predicate<Node> include) {
+        return IntStream.range(0, nodes.size()).filter(index -> include.test(nodes.get(index))).boxed().toList();
     }
 
     /** Связывает равные YAML-значения, расходуя повторные вхождения в порядке цели. */

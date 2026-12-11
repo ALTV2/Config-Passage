@@ -6,13 +6,18 @@
 
     <parent>
         <groupId>dev.configpassage</groupId>
-        <artifactId>config-passage</artifactId>
-        <version>2.5.6</version>
+        <artifactId>config-propagation</artifactId>
+        <version>2.6.0</version>
     </parent>
 
     <artifactId>core</artifactId>
-    <name>Config Passage Core</name>
+    <name>Config Propagation Core</name>
     <dependencies>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-core</artifactId>
+            <version>2.21.2</version>
+        </dependency>
         <dependency>
             <groupId>org.snakeyaml</groupId>
             <artifactId>snakeyaml-engine</artifactId>

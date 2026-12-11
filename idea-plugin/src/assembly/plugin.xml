@@ -5,7 +5,7 @@
     <formats>
         <format>zip</format>
     </formats>
-    <baseDirectory>config-passage</baseDirectory>
+    <baseDirectory>config-propagation</baseDirectory>
     <files>
         <file>
             <source>${project.build.directory}/${project.build.finalName}.jar</source>

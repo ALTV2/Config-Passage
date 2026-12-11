@@ -14,7 +14,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.snakeyaml.engine.v2.api.Dump;
+import org.snakeyaml.engine.v2.api.DumpSettings;
+import org.snakeyaml.engine.v2.common.FlowStyle;
 import org.snakeyaml.engine.v2.nodes.Tag;
+import org.snakeyaml.engine.v2.schema.CoreSchema;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
@@ -24,13 +28,52 @@ public final class EnvironmentConfig {
 
     private final Map<String, Path> environments;
     private final List<Exclusion> exclusions;
-    private final String placeholder;
+    private final Fields fields;
 
-    /** Сохраняет проверенные настройки без обращения к файловой системе. */
-    private EnvironmentConfig(Map<String, Path> environments, List<Exclusion> exclusions, String placeholder) {
-        this.placeholder = placeholder;
-        this.environments = Collections.unmodifiableMap(environments);
-        this.exclusions = List.copyOf(exclusions);
+    /**
+     * Значения для редактирования без преобразования относительных путей в абсолютные.
+     * Порядок контуров определяет их расположение на экране выбора.
+     * @param directories имена контуров и пути в исходной записи пользователя
+     * @param masks маски исключений, по одной на каждый элемент списка
+     * @param placeholder произвольный текст, включая пустую строку
+     */
+    public record Fields(Map<String, String> directories, List<String> masks, String placeholder) {
+        /** Сохраняет независимую копию полей с исходным порядком элементов. */
+        public Fields {
+            directories = Collections.unmodifiableMap(new LinkedHashMap<>(directories));
+            masks = List.copyOf(masks);
+        }
+
+        /** Формирует YAML по той же схеме типов, что и при чтении, чтобы текст «false» остался строкой. */
+        public String yaml() {
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put("environments", directories);
+            values.put("exclude", masks);
+            values.put("placeholder", placeholder);
+
+            DumpSettings style = DumpSettings.builder().setSchema(new CoreSchema())
+                    .setDefaultFlowStyle(FlowStyle.BLOCK).setIndentWithIndicator(true).setIndicatorIndent(2)
+                    .setSplitLines(false).build();
+            return new Dump(style).dumpToString(values);
+        }
+    }
+
+    /** Проверяет корни и компилирует маски, оставляя исходные значения для повторного редактирования. */
+    private EnvironmentConfig(Fields fields, Path projectRoot) {
+        this.fields = fields;
+        Map<String, Path> roots = new LinkedHashMap<>();
+        fields.directories().forEach((name, directory) -> {
+            Path path = projectRoot.resolve(directory).toAbsolutePath().normalize();
+            EnvironmentPaths.requireSeparate(roots, name, path);
+            roots.put(name, path);
+        });
+        environments = Collections.unmodifiableMap(roots);
+        exclusions = fields.masks().stream().map(Exclusion::new).toList();
+    }
+
+    /** {@return настройки в исходной записи для заполнения формы без потери относительных путей} */
+    public Fields fields() {
+        return fields;
     }
 
     /**
@@ -55,34 +98,33 @@ public final class EnvironmentConfig {
                 throw new IllegalArgumentException("Неизвестный раздел настроек: " + key);
         }
 
-        return new EnvironmentConfig(roots(settings.get("environments"), projectRoot),
+        Fields fields = new Fields(directories(settings.get("environments")),
                 exclusions(settings.get("exclude")), placeholder(settings.get("placeholder")));
+        return new EnvironmentConfig(fields, projectRoot);
     }
 
-    /** Разрешает каталоги относительно проекта и запрещает пустые имена и пересекающиеся пути. */
-    private static Map<String, Path> roots(Entry section, Path projectRoot) {
+    /** Читает непустые имена и пути контуров в порядке исходного файла. */
+    private static Map<String, String> directories(Entry section) {
         if (section == null || section.value().kind != Kind.MAP)
             throw new IllegalArgumentException("Укажите корневые каталоги в разделе environments");
 
-        Map<String, Path> roots = new LinkedHashMap<>();
+        Map<String, String> paths = new LinkedHashMap<>();
         YamlKeys.entries(section.value()).forEach((name, entry) -> {
             if (name.isBlank()) throw new IllegalArgumentException("Пустое имя контура");
-            Path path = projectRoot.resolve(string(entry.value(), "Каталог контура " + name)).toAbsolutePath().normalize();
-            EnvironmentPaths.requireSeparate(roots, name, path);
-            roots.put(name, path);
+            paths.put(name, string(entry.value(), "Каталог контура " + name));
         });
 
-        if (roots.isEmpty()) throw new IllegalArgumentException("Список environments пуст");
-        return roots;
+        if (paths.isEmpty()) throw new IllegalArgumentException("Список environments пуст");
+        return paths;
     }
 
     /** Читает необязательный список масок. Отсутствующий раздел разрешает все YAML-файлы. */
-    private static List<Exclusion> exclusions(Entry section) {
+    private static List<String> exclusions(Entry section) {
         if (section == null) return List.of();
         if (section.value().kind != Kind.LIST)
             throw new IllegalArgumentException("exclude должен быть списком путей или масок");
 
-        return section.value().children().stream().map(item -> new Exclusion(string(item, "Маска exclude"))).toList();
+        return section.value().children().stream().map(item -> string(item, "Маска exclude")).toList();
     }
 
     /** Проверяет тип заглушки, сохраняя строку даже тогда, когда она пуста или выглядит как число. */
@@ -95,7 +137,7 @@ public final class EnvironmentConfig {
 
     /** {@return текст строковой заглушки для всех целей этого проекта} */
     public String placeholder() {
-        return placeholder;
+        return fields.placeholder();
     }
 
     /** {@return корневые пути всех настроенных контуров} */

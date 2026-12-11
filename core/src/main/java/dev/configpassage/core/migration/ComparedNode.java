@@ -2,10 +2,10 @@ package dev.configpassage.core.migration;
 
 import dev.configpassage.core.enums.Kind;
 import dev.configpassage.core.migration.matching.SequenceAlignment;
-import dev.configpassage.core.yaml.YamlDocument;
 import dev.configpassage.core.yaml.YamlDocument.Node;
 import dev.configpassage.core.yaml.YamlKeys;
-import dev.configpassage.core.yaml.YamlLayout;
+import dev.configpassage.core.yaml.embedded.EmbeddedDocument;
+import dev.configpassage.core.yaml.embedded.JavaScriptConfig;
 import dev.configpassage.core.yaml.embedded.EmbeddedYaml;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -25,7 +25,7 @@ final class ComparedNode {
     final int targetIndex;
     int referenceIndex;
     ComparedNode parent;
-    private YamlLayout embeddedTarget;
+    private EmbeddedDocument embeddedTarget;
     private List<ComparedNode> referenceOrder = List.of(), targetOrder;
 
     /** Сохраняет путь решения и ключ поля. В последовательности и у корня ключ отсутствует. */
@@ -125,14 +125,19 @@ final class ComparedNode {
         return parent != null && parent.embeddedTarget != null;
     }
 
+    /** {@return скрипт, если этот узел хранит обёртку встроенной JS-конфигурации} */
+    JavaScriptConfig script() {
+        return embeddedTarget instanceof JavaScriptConfig script ? script : null;
+    }
+
     /** Продолжает обход внутри двух литералов с коллекциями, оставляя внешний путь и тип результата. */
     private void expandLiteral(EmbeddedYaml embedded, Runnable check) {
-        YamlDocument source = embedded.document(reference, check);
-        YamlDocument destination = embedded.document(target, check);
-        if (source == null || destination == null) return;
-        ComparedNode content = new ComparedNode(path, null, source.root, destination.root, targetIndex);
+        EmbeddedDocument source = embedded.document(reference, check);
+        EmbeddedDocument destination = embedded.document(target, check);
+        if (source == null || destination == null || source.getClass() != destination.getClass()) return;
+        ComparedNode content = new ComparedNode(path, null, source.root(), destination.root(), targetIndex);
         content.parent = this;
-        embeddedTarget = new YamlLayout(target.value, destination);
+        embeddedTarget = destination;
         referenceOrder = List.of(content);
     }
 
@@ -200,7 +205,7 @@ final class ComparedNode {
     Node assemble(Map<ComparedNode, Node> values, boolean reorder, Runnable check) {
         if (embeddedTarget != null) {
             Node root = values.get(referenceOrder.getFirst());
-            return root == embeddedTarget.doc.root ? target : target.withLiteralText(embeddedTarget.replaceRoot(root, check));
+            return root == embeddedTarget.root() ? target : target.withLiteralText(embeddedTarget.replaceRoot(root, check));
         }
         if (targetOrder == null) return reference == null ? null : target;
         List<Node> result = new ArrayList<>();

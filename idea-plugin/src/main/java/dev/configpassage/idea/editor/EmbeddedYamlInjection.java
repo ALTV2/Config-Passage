@@ -1,5 +1,6 @@
 package dev.configpassage.idea.editor;
 
+import com.intellij.lang.Language;
 import com.intellij.lang.injection.general.Injection;
 import com.intellij.lang.injection.general.LanguageInjectionContributor;
 import com.intellij.lang.injection.general.SimpleInjection;
@@ -14,36 +15,31 @@ import org.jetbrains.yaml.YAMLLanguage;
 import org.jetbrains.yaml.psi.YAMLKeyValue;
 import org.jetbrains.yaml.psi.YAMLScalarList;
 
-/** Подключает штатную YAML-подсветку IDEA к содержимому литерального блока {@code |}, в том числе во время индексации. */
+/** Подключает штатную подсветку YAML и JavaScript в литералах {@code |}, в том числе во время индексации. */
 public final class EmbeddedYamlInjection implements LanguageInjectionContributor, DumbAware {
-    private static final Injection YAML = new SimpleInjection(YAMLLanguage.INSTANCE, "", "", null);
-
-    /**
-     * Определяет язык по имени поля или по содержимому литерала. Имя файла с расширением YAML
-     * позволяет сохранить подсветку во время набора, пока вложенный документ ещё не завершён.
-     *
-     * @param context элемент синтаксического дерева внешнего документа
-     * @return описание внедрения YAML или {@code null} для обычного текста и скриптов
-     */
+    /** Возвращает внедрение языка для литерала. Остальные узлы остаются под управлением редактора YAML. */
     @Override
     public @Nullable Injection getInjection(@NotNull PsiElement context) {
-        if (!(context instanceof YAMLScalarList literal)) {
-            return null;
-        }
-        if (hasYamlFileName(literal)) {
-            return YAML;
-        }
+        if (!(context instanceof YAMLScalarList literal)) return null;
 
-        return EmbeddedYaml.parseCollection(literal.getTextValue(), ProgressManager::checkCanceled) == null ? null : YAML;
+        Language language = language(literal);
+        return language == null ? null : new SimpleInjection(language, "", "", null);
     }
 
-    /** Проверяет расширение ключа, только если литерал является его непосредственным значением. */
-    private static boolean hasYamlFileName(YAMLScalarList literal) {
-        if (!(literal.getParent() instanceof YAMLKeyValue field) || field.getValue() != literal) {
-            return false;
-        }
+    /**
+     * Выбирает язык для обоих уровней вложенности. Расширение ключа сохраняет подсветку при наборе
+     * незавершённого кода. Для произвольных ключей и элементов списка проверяет содержимое блока.
+     */
+    static @Nullable Language language(YAMLScalarList literal) {
+        ProgressManager.checkCanceled();
+        String key = literal.getParent() instanceof YAMLKeyValue field && field.getValue() == literal
+                ? field.getKeyText().toLowerCase(Locale.ROOT) : "";
+        if (key.endsWith(".yaml") || key.endsWith(".yml")) return YAMLLanguage.INSTANCE;
 
-        String name = field.getKeyText().toLowerCase(Locale.ROOT);
-        return name.endsWith(".yaml") || name.endsWith(".yml");
+        String text = literal.getTextValue();
+        if (ScriptHighlighting.matches(key, text)) return ScriptHighlighting.language();
+
+        return EmbeddedYaml.parseCollection(text, ProgressManager::checkCanceled) == null
+                ? null : YAMLLanguage.INSTANCE;
     }
 }

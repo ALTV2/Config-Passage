@@ -39,6 +39,28 @@ class SequenceAlignmentTest {
         assertLinks("[n1, n2]", "[o1, o2, o3]", 0, 1);
     }
 
+    /** Одинаковое содержимое YAML не должно вытеснить JS со значением конкретного контура и наоборот. */
+    @Test
+    void matchesEmbeddedDocumentsByLanguageBeforeContents() {
+        String script = "- |\n  window.cfg = {port: 80};\n";
+        String yaml = "- |\n  port: 80\n";
+        String localScript = script.replace("80", "81");
+        String localYaml = yaml.replace("80", "82");
+
+        assertLinks(script, yaml + localScript, 1);
+        assertLinks(yaml, script + localYaml, 1);
+        assertLinks(script + yaml + "- port: 80\n", localYaml + "- port: 80\n" + localScript, 2, 0, 1);
+    }
+
+    /** Неразбираемый скрипт остаётся текстом цели, даже если его сосед содержит встроенный YAML. */
+    @Test
+    void keepsOpaqueScriptNextToEmbeddedYaml() {
+        String yaml = "- |\n  port: 80\n";
+        String reference = "- |\n  window.cfg = {port: 80};\n" + yaml;
+        assertLinks(reference, "- |\n  window.cfg = {port: env.PORT};\n" + yaml, 0, 1);
+        assertLinks(reference, "- |\n  window.cfg = loadSettings();\n" + yaml, 0, 1);
+    }
+
     /** Для пустых списков результат содержит только новые элементы либо сам пуст. */
     @Test
     void handlesEmptyLists() {

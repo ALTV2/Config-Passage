@@ -13,6 +13,7 @@ import dev.configpassage.core.enums.Choice;
 import dev.configpassage.core.migration.MigrationPlan.Change;
 import dev.configpassage.core.migration.MigrationPlan.Decision;
 import dev.configpassage.core.migration.MigrationPlan;
+import dev.configpassage.idea.editor.ScriptHighlighting;
 import dev.configpassage.idea.ui.support.LatestTask;
 import dev.configpassage.idea.ui.support.ReferencePath;
 import java.awt.BorderLayout;
@@ -47,7 +48,7 @@ final class ValueDialog extends DialogWrapper {
         return Optional.of(change.literalText() ? Decision.text(input) : new Decision(Choice.CUSTOM, input));
     }
 
-    /** Выделяет начальный YAML, чтобы его можно было заменить или отредактировать. */
+    /** Выбирает подсветку по эталону, чтобы незавершённая ручная правка не меняла язык редактора. */
     private ValueDialog(Project project, Change change, String initialText, boolean shared) {
         super(project);
         this.change = change;
@@ -58,11 +59,15 @@ final class ValueDialog extends DialogWrapper {
 
         EditorFactory factory = EditorFactory.getInstance();
         document = factory.createDocument(initialText);
-        FileType yaml = FileTypeManager.getInstance().getFileTypeByFileName("value.yaml");
-        editor = factory.createEditor(document, project, yaml, false);
+        boolean script = change.literalText()
+                && ScriptHighlighting.matches(change.referencePath(), change.referenceSnippet());
+        FileType type = script ? ScriptHighlighting.fileType()
+                : FileTypeManager.getInstance().getFileTypeByFileName("value.yaml");
+        editor = factory.createEditor(document, project, type, false);
         Disposer.register(getDisposable(), () -> factory.releaseEditor(editor));
         editor.getComponent().setPreferredSize(JBUI.size(500, 190));
-        editor.getContentComponent().getAccessibleContext().setAccessibleName("Значение YAML");
+        editor.getContentComponent().getAccessibleContext()
+                .setAccessibleName(script ? "Значение JavaScript" : "Значение YAML");
         editor.getSelectionModel().setSelection(0, document.getTextLength());
         init();
     }

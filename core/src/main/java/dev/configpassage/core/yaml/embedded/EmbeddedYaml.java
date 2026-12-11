@@ -3,6 +3,7 @@ package dev.configpassage.core.yaml.embedded;
 import dev.configpassage.core.enums.Kind;
 import dev.configpassage.core.yaml.YamlDocument;
 import dev.configpassage.core.yaml.YamlDocument.Node;
+import dev.configpassage.core.yaml.YamlLayout;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -12,14 +13,21 @@ import java.util.Map;
 
 /** Разбирает коллекции в литеральных строках один раз на план. Проекции используются только для сопоставления. */
 public final class EmbeddedYaml {
-    private final Map<Node, YamlDocument> documents = new IdentityHashMap<>();
+    private final Map<Node, EmbeddedDocument> documents = new IdentityHashMap<>();
     private final Map<Node, Node> expandedNodes = new IdentityHashMap<>();
 
     /** Кэширует результат разбора по исходному узлу, включая null для текста без вложенной коллекции. */
-    public YamlDocument document(Node value, Runnable check) {
+    public EmbeddedDocument document(Node value, Runnable check) {
         if (!value.isLiteralString()) return null;
-        if (!documents.containsKey(value)) documents.put(value, parseCollection(value.value, check));
+        if (!documents.containsKey(value)) documents.put(value, parse(value.value, check));
         return documents.get(value);
+    }
+
+    /** Код с вычислениями не передаётся YAML-парсеру даже при ошибке разбора статических данных. */
+    private static EmbeddedDocument parse(String text, Runnable check) {
+        if (JavaScriptConfig.recognizes(text)) return JavaScriptConfig.parse(text, check);
+        YamlDocument doc = parseCollection(text, check);
+        return doc == null ? null : new YamlLayout(text, doc);
     }
 
     /** Возвращает вложенный документ с коллекцией в корне или null для остальных литералов. */
@@ -84,7 +92,7 @@ public final class EmbeddedYaml {
 
     /** {@return корень вложенной коллекции или само исходное значение} */
     private Node contents(Node node, Runnable check) {
-        YamlDocument embedded = document(node, check);
-        return embedded == null ? node : embedded.root;
+        EmbeddedDocument embedded = document(node, check);
+        return embedded == null ? node : embedded.root();
     }
 }

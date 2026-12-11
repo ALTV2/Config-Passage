@@ -3,13 +3,21 @@ package dev.configpassage.core.migration;
 import dev.configpassage.core.migration.MigrationPlan.ChangeDiff;
 import dev.configpassage.core.yaml.YamlDocument.Node;
 import dev.configpassage.core.yaml.YamlLayout;
+import dev.configpassage.core.yaml.embedded.JavaScriptConfig;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 
 /** Готовит две стороны локального diff по настоящим узлам YAML, включая списки и встроенные документы. */
 final class BranchPreview {
     /** Выводит общие заголовки один раз и подставляет под них исходное и выбранное значения. */
     static ChangeDiff compare(ComparedNode field, Node before, Node after, Runnable check) {
+        ComparedNode part = field;
+        while (part.parent != null && !part.isEmbeddedRoot()) part = part.parent;
+        if (part.isEmbeddedRoot() && part.parent.script() != null) {
+            JavaScriptConfig script = part.parent.script();
+            return compare(part.parent, scriptBranch(script, field, before, check), scriptBranch(script, field, after, check), check);
+        }
         Deque<String> headers = headers(field, check);
         StringBuilder prefix = new StringBuilder();
         int indent = 0;
@@ -22,6 +30,16 @@ final class BranchPreview {
         String left = YamlLayout.snippet(parent, before, field.referenceIndex, check);
         String right = YamlLayout.snippet(parent, after, field.referenceIndex, check);
         return new ChangeDiff(prefix + indent(left, indent), prefix + indent(right, indent));
+    }
+
+    /** Строит минимальный JS-объект по выбранному пути с исходным объявлением и публикацией в window. */
+    private static Node scriptBranch(JavaScriptConfig script, ComparedNode field, Node value, Runnable check) {
+        for (ComparedNode part = field; !part.isEmbeddedRoot(); part = part.parent) {
+            check.run();
+            List<Node> children = value == null ? List.of() : part.key == null ? List.of(value) : List.of(part.key, value);
+            value = part.parent.reference.withChildren(children);
+        }
+        return Node.literal(script.replaceRoot(value, check));
     }
 
     /** Восстанавливает цепочку ключей и элементов списка. Корень встроенного документа добавляет знак | к полю. */

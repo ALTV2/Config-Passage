@@ -2,6 +2,7 @@ package dev.configpassage.core.yaml;
 
 import dev.configpassage.core.enums.Kind;
 import dev.configpassage.core.yaml.YamlDocument.Node;
+import dev.configpassage.core.yaml.embedded.EmbeddedDocument;
 import java.util.List;
 import org.snakeyaml.engine.v2.nodes.Tag;
 
@@ -9,7 +10,7 @@ import org.snakeyaml.engine.v2.nodes.Tag;
  * Связывает дерево одного документа со смещениями в исходном тексте с переводами строк LF. Диапазон
  * {@code [replaceStart, replaceEnd)} ограничивает фрагмент, который миграция может заменить.
  */
-public final class YamlLayout {
+public final class YamlLayout implements EmbeddedDocument {
     private final String text;
     public final YamlDocument doc;
     private final int replaceStart, replaceEnd;
@@ -87,8 +88,13 @@ public final class YamlLayout {
         return render(root, check, true) + "\n";
     }
 
+    /** {@return корень исходного YAML-документа} */
+    @Override public Node root() {
+        return doc.root;
+    }
+
     /** Записывает корень вложенного YAML с обычными отступами и без разделителей между полями. */
-    public String replaceRoot(Node root, Runnable check) {
+    @Override public String replaceRoot(Node root, Runnable check) {
         return replaceRoot(root, check, false);
     }
 

@@ -101,7 +101,7 @@ public final class FileReview {
         }
 
         WriteCommandAction.writeCommandAction(project)
-                .withName("Config Passage · " + relativePath)
+                .withName("Config Propagation · " + relativePath)
                 .withGlobalUndo()
                 .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
                 .run(() -> applyChecked(results));

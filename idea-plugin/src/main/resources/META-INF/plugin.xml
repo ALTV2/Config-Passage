@@ -1,16 +1,19 @@
 <idea-plugin>
     <id>dev.configpassage.idea</id>
-    <name>Config Passage</name>
+    <name>Config Propagation</name>
     <version>${project.version}</version>
-    <vendor>Config Passage</vendor>
-    <description>Migrate YAML across project environments by relative path. Review new settings for each target, preview the results and apply one file at a time.</description>
+    <vendor>Config Propagation</vendor>
+    <description>Migrate YAML files and embedded YAML and JavaScript configurations across project environments. Review new settings for each target, preview the results and apply one file at a time.</description>
     <idea-version since-build="${intellij.build}" until-build="263.*"/>
     <depends>com.intellij.modules.platform</depends>
-    <depends optional="true" config-file="config-passage-yaml.xml">org.jetbrains.plugins.yaml</depends>
+    <depends optional="true" config-file="config-propagation-yaml.xml">org.jetbrains.plugins.yaml</depends>
     <actions>
         <action id="ConfigPassage.ShowGreeting"
                 class="dev.configpassage.idea.action.CompareYamlAction"
-                text="Config Passage">
+                icon="/icons/propagate.svg"
+                description="Выбрать контуры для переноса конфигурации"
+                text="Config Propagation">
+            <add-to-group group-id="MainToolbarRight" anchor="before" relative-to-action="SearchEverywhere"/>
             <add-to-group group-id="ToolsMenu" anchor="last"/>
             <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
             <add-to-group group-id="EditorPopupMenu" anchor="last"/>
