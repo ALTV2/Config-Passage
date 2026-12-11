@@ -16,29 +16,13 @@
     </modules>
 
     <properties>
+        <!-- Минимальная сборка IDEA, которую поддерживает плагин. -->
         <intellij.build>261.22158.277</intellij.build>
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
     <build>
-        <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-toolchains-plugin</artifactId>
-                <version>3.2.0</version>
-                <executions>
-                    <execution>
-                        <goals>
-                            <goal>select-jdk-toolchain</goal>
-                        </goals>
-                    </execution>
-                </executions>
-                <configuration>
-                    <version>[21,22)</version>
-                </configuration>
-            </plugin>
-        </plugins>
         <pluginManagement>
             <plugins>
                 <plugin>
@@ -77,11 +61,6 @@
     <profiles>
         <profile>
             <id>local-testbed</id>
-            <activation>
-                <file>
-                    <exists>plugin-testbed/pom.xml</exists>
-                </file>
-            </activation>
             <modules>
                 <module>plugin-testbed</module>
             </modules>
