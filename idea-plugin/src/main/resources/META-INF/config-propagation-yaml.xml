@@ -3,5 +3,6 @@
         <languageInjectionContributor language="yaml" order="last"
                 implementationClass="dev.configpassage.idea.editor.EmbeddedYamlInjection"/>
         <annotator language="yaml" implementationClass="dev.configpassage.idea.editor.NestedYamlAnnotator"/>
+        <annotator language="yaml" implementationClass="dev.configpassage.idea.editor.YamlTemplateAnnotator"/>
     </extensions>
 </idea-plugin>

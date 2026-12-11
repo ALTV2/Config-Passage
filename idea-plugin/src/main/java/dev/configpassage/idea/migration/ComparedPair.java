@@ -1,5 +1,6 @@
 package dev.configpassage.idea.migration;
 
+import dev.configpassage.core.enums.AdditionMode;
 import dev.configpassage.core.enums.Choice;
 import dev.configpassage.core.migration.MigrationPlan;
 import dev.configpassage.core.migration.MigrationPlan.Decision;
@@ -32,17 +33,18 @@ public record ComparedPair(EditorSnapshot reference, EditorSnapshot target, Path
     public record Result(ComparedPair pair, Preview preview, boolean changed, String issue) {}
 
     /** Снимает буфер цели и проверяет каталог назначения нового файла до открытия диалога. */
-    static ComparedPair read(EditorSnapshot reference, Path path, String placeholder, Runnable check) {
+    static ComparedPair read(EditorSnapshot reference, Path path, String placeholder, AdditionMode mode, Runnable check) {
         EditorSnapshot target = Files.notExists(path, LinkOption.NOFOLLOW_LINKS) ? null : EditorSnapshot.capture(path);
-        if (target == null) {
-            YamlFiles.prepareParent(path);
+        if (target != null) {
+            MigrationPlan plan = new MigrationPlan(reference.text(), target.text(), placeholder, mode, check);
+            return new ComparedPair(reference, target, path, plan, null, YamlFiles.formatIssue(target.file()));
         }
 
-        String original = target == null ? "" : target.text();
-        MigrationPlan plan = new MigrationPlan(reference.text(), original, placeholder, check);
-        MigrationPlan fields = target == null ? MigrationPlan.editableCopy(reference.text(), placeholder, check) : null;
-        String issue = target == null ? "" : YamlFiles.formatIssue(target.file());
-        return new ComparedPair(reference, target, path, plan, fields, issue);
+        YamlFiles.prepareParent(path);
+        MigrationPlan whole = new MigrationPlan(reference.text(), "", placeholder, check);
+        AdditionMode fieldMode = mode == AdditionMode.KEYS ? mode : AdditionMode.COPY;
+        MigrationPlan fields = new MigrationPlan(reference.text(), null, placeholder, fieldMode, check);
+        return new ComparedPair(reference, null, path, whole, fields, "");
     }
 
     /**

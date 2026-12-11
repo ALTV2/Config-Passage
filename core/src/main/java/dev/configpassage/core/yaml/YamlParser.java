@@ -35,13 +35,15 @@ final class YamlParser {
     private final Deque<Node> parents = new ArrayDeque<>();
     private final Deque<CommentEvent> pendingComments = new ArrayDeque<>();
     private final String text;
+    private final TemplateInput templates;
     private int codePointIndex, utf16Offset;
     private boolean documentStarted;
     private Node root, previous;
 
     /** Готовит преобразование координат исходного файла в индексы Java-строки. */
     YamlParser(String text) {
-        this.text = text;
+        templates = new TemplateInput(text);
+        this.text = templates.masked;
     }
 
     /** Переводит индекс кодовой точки SnakeYAML в смещение UTF-16 от сохранённой позиции. */
@@ -90,6 +92,9 @@ final class YamlParser {
     /** Привязывает строчное пояснение к предыдущему узлу, а блочное оставляет до выяснения его владельца. */
     private void addComment(CommentEvent comment) {
         if (root == null || comment.getCommentType() == CommentType.BLANK_LINE) return;
+        String value = templates.read(comment.getValue(), offsetOf(comment.getStartMark().orElseThrow()));
+        if (!value.equals(comment.getValue()))
+            comment = new CommentEvent(comment.getCommentType(), value, comment.getStartMark(), comment.getEndMark());
         if (comment.getCommentType() == CommentType.IN_LINE && previous != null) previous.inline = comment;
         else pendingComments.add(comment);
     }
@@ -144,7 +149,7 @@ final class YamlParser {
     /** Возвращает скаляр с типом Core Schema либо пустую коллекцию для последующих детей.
      * Якоря, ссылки и явные теги отвергаются в позиции исходного события.
      */
-    private static Node readNode(NodeEvent event, Mark start) {
+    private Node readNode(NodeEvent event, Mark start) {
         int line = start.getLine() + 1;
         int column = start.getColumn() + 1;
         if (event instanceof AliasEvent || event.getAnchor().isPresent())
@@ -153,7 +158,7 @@ final class YamlParser {
                 || event instanceof CollectionStartEvent collection && collection.getTag().isPresent())
             throw new Problem(line, column, "Явные теги YAML не поддерживаются");
         return switch (event) {
-            case ScalarEvent scalar -> YamlScalars.read(scalar, line);
+            case ScalarEvent scalar -> YamlScalars.read(scalar, templates.scalar(scalar, offsetOf(start)), line);
             case MappingStartEvent map -> collection(map, Kind.MAP, Tag.MAP, line);
             case SequenceStartEvent list -> collection(list, Kind.LIST, Tag.SEQ, line);
             default -> throw new IllegalStateException("Неизвестное событие узла YAML");

@@ -39,7 +39,7 @@ public record DecisionCell(TargetDecisions target, Change change, ExistingValue 
 
     /** {@return нужно ли явное решение, чтобы подготовить эту цель к записи} */
     public boolean pending() {
-        return change != null && !target.byField() && decision() == null;
+        return change != null && !target.plan().inheritsReference() && decision() == null;
     }
 
     /** Подставляет текст для ввода и отображения, отличая содержимое литерала от значения YAML. */
@@ -48,7 +48,7 @@ public record DecisionCell(TargetDecisions target, Change change, ExistingValue 
         Decision chosen = decision();
         if (existing != null) return chosen == null ? existing.summary() : chosen.yaml();
         if (change == null) return readOnly;
-        if (chosen == null) return target.byField() ? change.valueText() : "Выбрать…";
+        if (chosen == null) return target.plan().inheritsReference() ? change.valueText() : "Выбрать…";
         return switch (chosen.choice()) {
             case REFERENCE -> change.valueText();
             case CUSTOM -> chosen.yaml();
@@ -63,7 +63,7 @@ public record DecisionCell(TargetDecisions target, Change change, ExistingValue 
         // Переход использует индекс эталона, а само решение привязано к исходному индексу цели.
         Decision chosen = governing().decision();
         if (chosen == null && owner != null) return "Нужен выбор";
-        if (chosen == null) return target.byField() ? "Копия эталона" : "Новое значение";
+        if (chosen == null) return target.plan().inheritsReference() ? "Копия эталона" : "Новое значение";
         return switch (chosen.choice()) {
             case REFERENCE -> "Из эталона";
             case CUSTOM -> "Своё значение";

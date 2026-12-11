@@ -71,7 +71,7 @@ public final class MigrationTableModel extends AbstractTableModel {
     private void count(ParameterRow row) {
         if (row.automatic() && row.file().review() != null) automatic++;
         for (DecisionCell cell : row.cells()) {
-            if (cell.change() != null && !cell.target().byField()) total++;
+            if (cell.change() != null && !cell.target().plan().inheritsReference()) total++;
             if (cell.pending()) changePending(cell, 1);
         }
     }

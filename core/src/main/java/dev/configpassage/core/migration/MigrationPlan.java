@@ -1,5 +1,6 @@
 package dev.configpassage.core.migration;
 
+import dev.configpassage.core.enums.AdditionMode;
 import dev.configpassage.core.enums.Choice;
 import dev.configpassage.core.yaml.YamlDocument;
 import dev.configpassage.core.yaml.YamlDocument.Node;
@@ -99,7 +100,7 @@ public final class MigrationPlan {
         }
     }
 
-    private final boolean editFields;
+    private final AdditionMode mode;
     private final String placeholder;
     private final YamlLayout target;
     private final ExistingValues existing;
@@ -110,38 +111,43 @@ public final class MigrationPlan {
         this(reference, target, Choice.PLACEHOLDER_TEXT, check);
     }
 
-    /**
-     * Готовит перенос между двумя снимками. Уже существующие конечные значения берутся из цели.
-     *
-     * @param reference текст эталонного файла с переводами строк LF
-     * @param target текст целевого файла с переводами строк LF
-     * @param placeholder строка, которая заменяет новую ветку при выборе заглушки
-     * @param check проверка отмены при разборе YAML и сопоставлении коллекций
-     * @throws IllegalArgumentException при недопустимом YAML в одном из документов
-     */
+    /** При обычном переносе одно решение относится ко всей отсутствующей ветке. */
     public MigrationPlan(String reference, String target, String placeholder, Runnable check) {
-        this(parse(REFERENCE_LABEL, reference, check), new YamlLayout(target, parse("Цель", target, check)), false, placeholder, check);
+        this(reference, target, placeholder, AdditionMode.BLOCKS, check);
     }
 
-    /** Создаёт редактируемую копию для отсутствующего файла. Каждое поле по умолчанию берётся из эталона. */
+    /**
+     * Сопоставляет документы один раз. Для отсутствующего файла сохраняет оформление эталона,
+     * но в режиме отдельных ключей оставляет каждое значение до явного выбора пользователя.
+     * @param reference исходный YAML эталона с переводами строк LF
+     * @param target содержимое цели, пустая строка для пустого файла или null для новой копии
+     * @param placeholder текст заглушки проекта
+     * @param mode режим выбора новых значений
+     * @param check проверка отмены при разборе и сопоставлении коллекций
+     */
+    public MigrationPlan(String reference, String target, String placeholder, AdditionMode mode, Runnable check) {
+        this.placeholder = Objects.requireNonNull(placeholder);
+        this.mode = Objects.requireNonNull(mode);
+        YamlDocument source = parse(REFERENCE_LABEL, reference, check);
+        this.target = target == null ? new YamlLayout(reference, source) : new YamlLayout(target, parse("Цель", target, check));
+        Node current = target == null && mode != AdditionMode.COPY ? null : this.target.root();
+        existing = new ExistingValues(Set.of());
+        index = new PlanIndex(ComparedNode.root(source.root, current), mode, placeholder, existing, check);
+    }
+
+    /** Создаёт редактируемую копию для отсутствующего файла с обычной заглушкой. */
     public static MigrationPlan editableCopy(String reference, Runnable check) {
         return editableCopy(reference, Choice.PLACEHOLDER_TEXT, check);
     }
 
     /** Создаёт редактируемую копию с той же заглушкой, что у остальных целей проекта. */
     public static MigrationPlan editableCopy(String reference, String placeholder, Runnable check) {
-        YamlDocument source = parse(REFERENCE_LABEL, reference, check);
-        return new MigrationPlan(source, new YamlLayout(reference, source), true, placeholder, check);
+        return new MigrationPlan(reference, null, placeholder, AdditionMode.COPY, check);
     }
 
-    /** Строит одно дерево сопоставления для обычной миграции или поэлементного редактирования копии. */
-    private MigrationPlan(YamlDocument referenceDocument, YamlLayout target, boolean editFields, String placeholder, Runnable check) {
-        this.placeholder = Objects.requireNonNull(placeholder);
-        this.target = target;
-        this.editFields = editFields;
-        existing = new ExistingValues(Set.of());
-        ComparedNode root = ComparedNode.root(referenceDocument.root, target.doc.root);
-        index = new PlanIndex(root, editFields, placeholder, existing, check);
+    /** {@return берёт ли незаполненное поле значение эталона без явного решения} */
+    public boolean inheritsReference() {
+        return mode == AdditionMode.COPY;
     }
 
     /** {@return изменится ли структура цели с учётом выбранного порядка и ещё не заполненных добавлений} */
@@ -175,14 +181,14 @@ public final class MigrationPlan {
      * @return план с доступом только к существующим значениям перечисленных строк
      */
     public MigrationPlan forTable(Set<String> paths, Runnable check) {
-        return paths.isEmpty() || editFields || index.root().target == null ? this : new MigrationPlan(this, paths, check);
+        return paths.isEmpty() || inheritsReference() || index.root().target == null ? this : new MigrationPlan(this, paths, check);
     }
 
     /** Сопоставляет и одинаковые литералы, если в другом контуре внутри них есть добавления. */
     private MigrationPlan(MigrationPlan original, Set<String> paths, Runnable check) {
         placeholder = original.placeholder;
         target = original.target;
-        editFields = false;
+        mode = original.mode;
         existing = new ExistingValues(paths);
         index = original.index.forTable(existing, placeholder, check);
     }
@@ -202,7 +208,7 @@ public final class MigrationPlan {
         return placeholder;
     }
 
-    /** {@return добавления в порядке эталона. Каждая новая ветка занимает одну строку} */
+    /** {@return добавления в порядке эталона. Граница строки зависит от режима выбора} */
     public List<Change> changes() {
         return index.changes();
     }
@@ -271,7 +277,7 @@ public final class MigrationPlan {
     /** Реализует выбор значения. При отсутствии выбора наследует поле редактируемой копии
      * или возвращает Java null для ещё не заполненного добавления. */
     private Node resolve(ComparedNode node, Decision decision, Runnable check) {
-        if (decision == null) return editFields ? node.reference : null;
+        if (decision == null) return inheritsReference() ? node.reference : null;
         if (decision.literalText() && (decision.choice() != Choice.CUSTOM || !node.reference.isLiteralString()))
             throw new IllegalArgumentException(node.path + " · текст можно ввести только для литеральной строки");
         return switch (decision.choice()) {

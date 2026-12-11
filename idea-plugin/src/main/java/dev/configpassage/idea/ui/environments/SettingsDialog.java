@@ -9,14 +9,13 @@ import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import javax.swing.ButtonGroup;
+import javax.swing.JCheckBox;
 import javax.swing.JComponent;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
-import javax.swing.UIManager;
 
 import static dev.configpassage.idea.ui.support.DialogControls.heading;
 import static dev.configpassage.idea.ui.support.DialogControls.withSide;
@@ -26,6 +25,7 @@ final class SettingsDialog extends DialogWrapper {
     private final EnvironmentSettings settings;
     private final SettingsForm form;
     private final JRadioButton tableMode = new JRadioButton("Таблица");
+    private final JCheckBox splitKeys = new JCheckBox("Отдельная строка для каждого нового ключа");
     private final JTabbedPane tabs = new JTabbedPane();
     private final JTextArea yaml = new JTextArea(16, 58);
     private String initialForm;
@@ -81,9 +81,11 @@ final class SettingsDialog extends DialogWrapper {
         buttons.add(files);
         buttons.add(tableMode);
         JPanel header = withSide(buttons, BorderLayout.WEST, heading("Режим миграции"));
-        JLabel hint = new JLabel("В таблице строки сгруппированы по файлам, у каждого контура свой столбец.");
-        hint.setForeground(UIManager.getColor("Label.infoForeground"));
-        header.add(hint, BorderLayout.SOUTH);
+        splitKeys.setSelected(settings.splitNewKeys());
+        splitKeys.setEnabled(tableMode.isSelected());
+        splitKeys.setToolTipText("В таблице новые блоки раскрываются до отдельных ключей. Массивы остаются целыми.");
+        tableMode.addItemListener(event -> splitKeys.setEnabled(tableMode.isSelected()));
+        header.add(splitKeys, BorderLayout.SOUTH);
         header.setBorder(JBUI.Borders.emptyBottom(8));
         return header;
     }
@@ -144,7 +146,7 @@ final class SettingsDialog extends DialogWrapper {
     @Override
     protected void doOKAction() {
         try {
-            settings.update(showingForm() ? formText() : yaml.getText(), tableMode.isSelected());
+            settings.update(showingForm() ? formText() : yaml.getText(), tableMode.isSelected(), splitKeys.isSelected());
             super.doOKAction();
         } catch (IllegalArgumentException ex) {
             setErrorText(ex.getMessage(), getPreferredFocusedComponent());

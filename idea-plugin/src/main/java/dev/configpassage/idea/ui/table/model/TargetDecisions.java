@@ -34,6 +34,7 @@ public final class TargetDecisions {
     private final Map<String, Decision> documentDecisions = new HashMap<>();
     private final Map<String, Decision> fieldOverrides = new HashMap<>();
     private final boolean expandable;
+    private final boolean initiallyByField;
     private boolean byField;
 
     /** Дорогие проверки и поиск сохранённых значений выполняются один раз вне потока интерфейса. */
@@ -43,6 +44,8 @@ public final class TargetDecisions {
         tablePlan = pair.plan().forTable(paths, check);
         expandable = pair.fields() != null && pair.fields().changes().stream()
                 .anyMatch(change -> !change.referencePath().equals("$"));
+        initiallyByField = expandable && !pair.fields().inheritsReference();
+        byField = initiallyByField;
     }
 
     /** {@return имя столбца, по которому связываются решения и результаты пакетной записи} */
@@ -51,7 +54,7 @@ public final class TargetDecisions {
     /** {@return отсутствовал ли файл при чтении, в отличие от существующего пустого документа} */
     public boolean missingFile() { return pair.target() == null; }
 
-    /** {@return редактируются ли поля новой копии с наследованием эталонных значений} */
+    /** {@return показаны ли отдельные поля отсутствующего файла вместо строки создания целиком} */
     public boolean byField() { return byField; }
 
     /** Меняет режим только для новой копии, сохраняя оба набора решений до закрытия окна. */
@@ -84,7 +87,7 @@ public final class TargetDecisions {
 
     /** Учитывает ручные решения обоих режимов, включая временно скрытые поля новой копии. */
     boolean hasDraft() {
-        return byField || !documentDecisions.isEmpty() || !fieldOverrides.isEmpty() || !edits.isEmpty();
+        return byField != initiallyByField || !documentDecisions.isEmpty() || !fieldOverrides.isEmpty() || !edits.isEmpty();
     }
 
     /** {@return активный способ заполнения цели с учётом поэлементного режима новой копии} */

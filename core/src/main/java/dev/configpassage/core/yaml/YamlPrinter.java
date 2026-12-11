@@ -41,6 +41,7 @@ final class YamlPrinter {
     private final Node root, lastNodeAtEof;
     private final boolean separateSections;
     private final Set<Node> forcedBlockStyle;
+    private final TemplateOutput templates = new TemplateOutput();
     private final LiteralBodies literals = new LiteralBodies();
     private final List<Event> events = new ArrayList<>();
     private final NavigableMap<Integer, CommentEvent> deferredComments = new TreeMap<>();
@@ -76,6 +77,7 @@ final class YamlPrinter {
     private String emit(Runnable check) {
         try {
             String yaml = new Present(SETTINGS).emitToString(events.iterator());
+            yaml = templates.restore(yaml);
             yaml = YamlComments.restoreInline(yaml, deferredComments, check);
             yaml = literals.restore(yaml, check);
             if (root.kind == Kind.LIST && isBlockCollection(root)) yaml = yaml.replaceAll("(?dm)^  ", "");
@@ -152,7 +154,7 @@ final class YamlPrinter {
         return switch (node.kind) {
             case MAP -> new MappingStartEvent(Optional.empty(), tag, true, flow);
             case LIST -> new SequenceStartEvent(Optional.empty(), tag, true, flow);
-            case SCALAR -> YamlScalars.write(mappingKey ? node : literals.prepare(node, nodeIndex), node == lastNodeAtEof);
+            case SCALAR -> YamlScalars.write(mappingKey ? node : literals.prepare(node, nodeIndex), node == lastNodeAtEof, templates);
         };
     }
 }

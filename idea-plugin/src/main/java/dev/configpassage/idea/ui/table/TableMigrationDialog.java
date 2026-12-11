@@ -4,10 +4,12 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.openapi.ui.Messages;
 import com.intellij.ui.DocumentAdapter;
+import dev.configpassage.core.enums.AdditionMode;
 import dev.configpassage.core.enums.Choice;
 import dev.configpassage.core.environment.EnvironmentConfig;
 import dev.configpassage.core.migration.MigrationPlan.Decision;
 import dev.configpassage.idea.migration.FileReview;
+import dev.configpassage.idea.settings.EnvironmentSettings;
 import dev.configpassage.idea.ui.decisions.ValueDialog;
 import dev.configpassage.idea.ui.support.DialogControls;
 import dev.configpassage.idea.ui.support.LatestTask;
@@ -26,6 +28,7 @@ import javax.swing.event.DocumentEvent;
 public final class TableMigrationDialog extends DialogWrapper {
     private final Project project;
     private final EnvironmentConfig config;
+    private final AdditionMode additions;
     private final String reference;
     private final List<String> targets;
     private final LatestTask loader;
@@ -49,6 +52,8 @@ public final class TableMigrationDialog extends DialogWrapper {
         super(project);
         this.project = project;
         this.config = config;
+        boolean split = project.getService(EnvironmentSettings.class).splitNewKeys();
+        additions = split ? AdditionMode.KEYS : AdditionMode.BLOCKS;
         this.reference = reference;
         this.targets = List.copyOf(targets);
         loader = new LatestTask(project, getDisposable());
@@ -107,7 +112,7 @@ public final class TableMigrationDialog extends DialogWrapper {
     /** При повторном чтении переносит только решения для неизменившихся пар документов. */
     private void scan() {
         busy(true);
-        loader.start(check -> ComparedFile.scan(config, reference, targets, check), loaded -> {
+        loader.start(check -> ComparedFile.scan(config, reference, targets, additions, check), loaded -> {
             files = ComparedFile.restore(files, loaded);
             busy(false);
             rebuild();

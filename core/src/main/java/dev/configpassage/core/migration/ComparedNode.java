@@ -97,6 +97,27 @@ final class ComparedNode {
         return referenceOrder;
     }
 
+    /**
+     * Раскрывает только новые непустые объекты. Элемент массива остаётся одним решением, даже если
+     * это объект. Для литерала сохраняет исходную обёртку, отступы и тип вложенного документа.
+     */
+    List<ComparedNode> newFields(EmbeddedYaml embedded, Runnable check) {
+        if (isListItem()) return List.of();
+        if (nonEmptyMap(reference)) {
+            referenceOrder = fields(check);
+            indexChildren();
+        } else if (reference.isLiteralString()) {
+            EmbeddedDocument source = embedded.document(reference, check);
+            if (source != null && nonEmptyMap(source.root())) attachLiteral(source, null);
+        }
+        return referenceOrder;
+    }
+
+    /** Пустой объект нужно предложить целиком, иначе у него не останется ни одной строки. */
+    private static boolean nonEmptyMap(Node node) {
+        return node.kind == Kind.MAP && !node.children().isEmpty();
+    }
+
     /** Индексы от корня эталона дают единый порядок для разных целей, включая ветки, отсутствующие целиком. */
     int[] referencePosition() {
         int depth = 0;
@@ -143,15 +164,22 @@ final class ComparedNode {
         EmbeddedDocument source = embedded.document(reference, check);
         EmbeddedDocument destination = embedded.document(target, check);
         if (source == null || destination == null || source.getClass() != destination.getClass()) return;
-        ComparedNode content = new ComparedNode(path, null, source.root(), destination.root(), targetIndex);
+        attachLiteral(source, destination);
+    }
+
+    /** Привязывает корень вложенного документа к внешнему полю без лишнего сегмента в пути. */
+    private void attachLiteral(EmbeddedDocument source, EmbeddedDocument destination) {
+        Node current = destination == null ? null : destination.root();
+        ComparedNode content = new ComparedNode(path, null, source.root(), current, targetIndex);
         content.parent = this;
-        embeddedTarget = destination;
+        embeddedTarget = destination == null ? source : destination;
         referenceOrder = List.of(content);
     }
 
     /** Выстраивает второй порядок по известным позициям цели. Новые элементы добавляются в конец. */
     private void indexChildren() {
-        int size = target.kind == Kind.MAP ? target.children().size() / 2 : target.children().size();
+        int size = target == null ? 0 : target.children().size();
+        if (target != null && target.kind == Kind.MAP) size /= 2;
         targetOrder = new ArrayList<>(Collections.nCopies(size, null));
         int matched = 0;
 
@@ -175,7 +203,7 @@ final class ComparedNode {
     /** Объединяет поля по строковому ключу. Ключ и его комментарии для общей записи берутся из цели. */
     private List<ComparedNode> fields(Runnable check) {
         Map<String, YamlKeys.Entry> referenceFields = YamlKeys.entries(reference);
-        Map<String, YamlKeys.Entry> targetFields = YamlKeys.entries(target);
+        Map<String, YamlKeys.Entry> targetFields = target == null ? Map.of() : YamlKeys.entries(target);
         Map<String, Integer> targetPositions = new HashMap<>();
 
         for (String name : targetFields.keySet()) targetPositions.put(name, targetPositions.size());
@@ -219,9 +247,11 @@ final class ComparedNode {
 
     /** Собирает результат из решений по дочерним узлам. Совпадение всех детей сохраняет исходный текст цели. */
     Node assemble(Map<ComparedNode, Node> values, boolean reorder, Runnable check) {
+        Node base = target == null ? reference : target;
         if (embeddedTarget != null) {
             Node root = values.get(referenceOrder.getFirst());
-            return root == embeddedTarget.root() ? target : target.withLiteralText(embeddedTarget.replaceRoot(root, check));
+            if (root == null && isAddition()) return null;
+            return root == embeddedTarget.root() ? base : base.withLiteralText(embeddedTarget.replaceRoot(root, check));
         }
         if (targetOrder == null) return reference == null ? null : target;
         List<Node> result = new ArrayList<>();
@@ -233,6 +263,7 @@ final class ComparedNode {
             result.add(value);
         }
 
-        return result.equals(target.children()) ? target : target.withChildren(result);
+        if (result.isEmpty() && isAddition()) return null;
+        return result.equals(base.children()) ? base : base.withChildren(result);
     }
 }

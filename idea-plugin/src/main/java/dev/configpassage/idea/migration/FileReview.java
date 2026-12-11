@@ -3,6 +3,7 @@ package dev.configpassage.idea.migration;
 import com.intellij.openapi.command.UndoConfirmationPolicy;
 import com.intellij.openapi.command.WriteCommandAction;
 import com.intellij.openapi.project.Project;
+import dev.configpassage.core.enums.AdditionMode;
 import dev.configpassage.core.environment.EnvironmentConfig;
 import dev.configpassage.core.migration.MigrationPlan;
 import dev.configpassage.core.yaml.YamlDocument;
@@ -34,6 +35,12 @@ public final class FileReview {
         this.pairs = Collections.unmodifiableMap(pairs);
     }
 
+    /** В режиме по файлам новая ветка по-прежнему заполняется одним решением. */
+    public static FileReview read(EnvironmentConfig config, String relativePath, String reference,
+                                  List<String> targets, Runnable check) {
+        return read(config, relativePath, reference, targets, AdditionMode.BLOCKS, check);
+    }
+
     /**
      * Читает эталон один раз и строит независимый план для каждого выбранного контура.
      *
@@ -41,11 +48,12 @@ public final class FileReview {
      * @param relativePath общий путь файла относительно корней
      * @param reference имя эталонного контура
      * @param targets имена целей в порядке выбора
+     * @param mode граница ручного решения в выбранном интерфейсе
      * @param check проверка отмены во время чтения и сравнения
      * @return снимок сравнения, по которому затем применяются подтверждённые решения
      */
     public static FileReview read(EnvironmentConfig config, String relativePath, String reference,
-                                  List<String> targets, Runnable check) {
+                                  List<String> targets, AdditionMode mode, Runnable check) {
         check.run();
         if (targets.isEmpty()) {
             throw new IllegalArgumentException("Выберите хотя бы один целевой контур");
@@ -58,7 +66,7 @@ public final class FileReview {
         for (String target : targets) {
             check.run();
             Path path = config.file(target, relativePath);
-            pairs.put(target, readTarget(source, reference, target, path, paths, config.placeholder(), check));
+            pairs.put(target, readTarget(source, reference, target, path, paths, config.placeholder(), mode, check));
         }
 
         FileReview review = new FileReview(config, relativePath, reference, source, pairs);
@@ -68,12 +76,12 @@ public final class FileReview {
 
     /** Исключает повторный путь и добавляет имя целевого контура к диагностике чтения или разбора. */
     private static ComparedPair readTarget(EditorSnapshot source, String reference, String name, Path path,
-                                           Set<Path> paths, String placeholder, Runnable check) {
+                                           Set<Path> paths, String placeholder, AdditionMode mode, Runnable check) {
         if (!paths.add(path)) {
             throw new IllegalArgumentException("Повторяется путь контура: " + path);
         }
         try {
-            return ComparedPair.read(source, path, placeholder, check);
+            return ComparedPair.read(source, path, placeholder, mode, check);
         } catch (YamlDocument.LocatedProblem error) {
             throw error.problem.at(MigrationPlan.REFERENCE_LABEL.equals(error.location) ? reference : name);
         } catch (IllegalArgumentException ex) {

@@ -65,8 +65,8 @@ final class TablePreview {
         }
 
         MigrationPlan plan = target.plan();
-        String before = target.byField() ? target.name() + "  ·  Копия эталона" : source;
-        String after = decision == null && !target.byField() ? "Если взять из эталона" : "Будет записано";
+        String before = target.plan().inheritsReference() ? target.name() + "  ·  Копия эталона" : source;
+        String after = decision == null && !target.plan().inheritsReference() ? "Если взять из эталона" : "Будет записано";
         diff.showChange(check -> plan.previewChange(change.path(), decision, reorder, check), before, after);
     }
 
@@ -74,7 +74,7 @@ final class TablePreview {
     private void showFile(TargetDecisions target, String source, boolean reorder) {
         TargetDecisions.Draft draft = target.snapshot();
         String before = target.missingFile() ? "" : draft.pair().target().text();
-        boolean incomplete = !draft.fields() && draft.decisions().size() < target.plan().changes().size();
+        boolean incomplete = !target.plan().inheritsReference() && draft.decisions().size() < target.plan().changes().size();
         if (incomplete && target.plan().changes().getFirst().referencePath().equals("$")) {
             diff.showChange(check -> new ChangeDiff(before, draft.pair().reference().text()), source, "Если взять из эталона");
             return;

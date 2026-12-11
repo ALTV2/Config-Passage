@@ -41,6 +41,7 @@ public final class EnvironmentSettings implements PersistentStateComponent<Envir
     private static final String SOURCE = "ConfigPassage.lastReference";
     private static final String TARGETS = "ConfigPassage.lastTargets";
     private static final String TABLE_MODE = "ConfigPassage.tableMode";
+    private static final String SPLIT_KEYS = "ConfigPropagation.splitNewKeys";
     private final Project project;
     private final PropertiesComponent workspace;
     private final SwingPropertyChangeSupport changes = new SwingPropertyChangeSupport(this, true);
@@ -73,6 +74,11 @@ public final class EnvironmentSettings implements PersistentStateComponent<Envir
     /** {@return выбран ли табличный режим для этого проекта. По умолчанию файлы открываются по очереди} */
     public boolean tableMode() {
         return workspace.getBoolean(TABLE_MODE, false);
+    }
+
+    /** {@return нужно ли выводить отдельные строки для новых ключей. Для старых проектов включено по умолчанию} */
+    public boolean splitNewKeys() {
+        return workspace.getBoolean(SPLIT_KEYS, true);
     }
 
     /** {@return эталон последнего подтверждённого запуска в рабочем пространстве пользователя} */
@@ -112,11 +118,13 @@ public final class EnvironmentSettings implements PersistentStateComponent<Envir
      * Проверяет весь черновик до сохранения. Личный выбор интерфейса не попадает в общий YAML проекта.
      * @param yaml подтверждённый пользователем текст настроек
      * @param tableMode открывать общую таблицу вместо очереди файлов
+     * @param splitNewKeys раскрывать новые объекты до конечных ключей в таблице
      */
-    public void update(String yaml, boolean tableMode) {
+    public void update(String yaml, boolean tableMode, boolean splitNewKeys) {
         parse(yaml);
         data.yaml = yaml;
         workspace.setValue(TABLE_MODE, tableMode, false);
+        workspace.setValue(SPLIT_KEYS, splitNewKeys, true);
         changes.firePropertyChange("settings", null, null);
     }
 

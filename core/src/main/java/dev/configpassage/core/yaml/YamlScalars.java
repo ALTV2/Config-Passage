@@ -20,8 +20,7 @@ final class YamlScalars {
     private static final ScalarResolver TAGS = SCHEMA.getScalarResolver();
 
     /** Восстанавливает тег и стиль. Пустой некавыченный скаляр имеет тип YAML-null. */
-    static Node read(ScalarEvent event, int line) {
-        String value = event.getValue();
+    static Node read(ScalarEvent event, String value, int line) {
         String tag = TAGS.resolve(value, event.isPlain()).getValue();
         if (value.isEmpty() && Tag.NULL.getValue().equals(tag)) value = "null";
         Node node = new Node(Kind.SCALAR, tag, value, line);
@@ -30,12 +29,13 @@ final class YamlScalars {
     }
 
     /** Экранирует NEL, который сбивает счётчик колонок SnakeYAML, и конечный LF свёрнутого скаляра. */
-    static ScalarEvent write(Node node, boolean terminal) {
+    static ScalarEvent write(Node node, boolean terminal, TemplateOutput templates) {
         boolean foldedAtEof = terminal && node.style == ScalarStyle.FOLDED && node.value.endsWith("\n");
         boolean literalWithNel = node.isLiteralString() && node.value.indexOf('\u0085') >= 0;
         ScalarStyle style = foldedAtEof || literalWithNel ? ScalarStyle.DOUBLE_QUOTED : node.style;
         ImplicitTuple implicit = new ImplicitTuple(style == ScalarStyle.PLAIN, Tag.STR.getValue().equals(node.tag));
-        return new ScalarEvent(Optional.empty(), Optional.of(node.tag), implicit, node.value, style);
+        String value = node.blockScalar() ? node.value : templates.protect(node.value);
+        return new ScalarEvent(Optional.empty(), Optional.of(node.tag), implicit, value, style);
     }
 
     /** Возвращает значение для сравнения внутри одного YAML-тега. Ошибка числа содержит строку узла. */

@@ -1,5 +1,6 @@
 package dev.configpassage.idea.ui.table.model;
 
+import dev.configpassage.core.enums.AdditionMode;
 import dev.configpassage.core.environment.EnvironmentConfig;
 import dev.configpassage.core.environment.EnvironmentFile;
 import dev.configpassage.core.environment.EnvironmentFiles;
@@ -56,16 +57,18 @@ public record ComparedFile(String path, FileReview review, List<TargetDecisions>
      * @param config корневые каталоги, исключения и текст заглушки
      * @param reference имя исходного контура
      * @param targets имена целей в порядке колонок
+     * @param mode новые блоки целиком или отдельные ключи
      * @param check проверка отмены при обходе каталогов, разборе YAML и индексации строк
      * @return сравнения с изменениями или ошибками, включая файлы только с перестановками
      */
-    public static List<ComparedFile> scan(EnvironmentConfig config, String reference, List<String> targets, Runnable check) {
+    public static List<ComparedFile> scan(EnvironmentConfig config, String reference, List<String> targets,
+                                          AdditionMode mode, Runnable check) {
         List<ComparedFile> result = new ArrayList<>();
         for (EnvironmentFile file : EnvironmentFiles.scan(config, reference, targets, check)) {
             check.run();
             String path = file.relativePath();
             try {
-                FileReview review = FileReview.read(config, path, reference, targets, check);
+                FileReview review = FileReview.read(config, path, reference, targets, mode, check);
                 if (review.needsMigration(true)) result.add(create(review, check));
             } catch (CancellationException cancelled) {
                 throw cancelled;
