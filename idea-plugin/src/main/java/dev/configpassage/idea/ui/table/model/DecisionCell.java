@@ -1,37 +1,40 @@
 package dev.configpassage.idea.ui.table.model;
 
+import dev.configpassage.core.migration.ExistingValue;
 import dev.configpassage.core.migration.MigrationPlan.Change;
 import dev.configpassage.core.migration.MigrationPlan.Decision;
+import java.util.Map;
 
 /**
- * Значение одного параметра в конкретном контуре. Команды доступны только при наличии собственного изменения.
- * Текст существующего поля может совпасть с подписью команды или заглушкой, поэтому статус по нему не определяем.
- *
+ * Ячейка одного контура. Допустимое действие определяется типом данных, а не текстом на экране.
  * @param target черновик файла в выбранном контуре
- * @param change собственное добавление или переопределяемое поле копии, иначе null
- * @param readOnly подпись автоматической операции или значение уже существующего узла
- * @param owner добавляемая родительская ветка, которая определяет значение этой ячейки, либо null
+ * @param change добавление или поле создаваемой копии
+ * @param existing существующее значение, для которого нужен отдельный запрос подтверждения
+ * @param readOnly подпись операции или причина отсутствия редактируемого значения
+ * @param owner родительская ветка, определяющая значение ячейки целиком
  */
-public record DecisionCell(TargetDecisions target, Change change, String readOnly, Change owner) {
-    /** {@return изменение, которое следует показать при выборе ячейки, включая решение по предку} */
-    public Change governingChange() {
-        return owner == null ? change : owner;
+public record DecisionCell(TargetDecisions target, Change change, ExistingValue existing, String readOnly,
+                           DecisionCell owner) {
+    /** {@return фактический источник значения, включая подтверждённую замену родительской ветки} */
+    public DecisionCell governing() {
+        return owner == null ? this : owner;
     }
 
-    /** {@return решение по добавляемой ветке в координатах именно этой цели} */
-    public Decision governingDecision() {
-        Change affected = governingChange();
-        return affected == null ? null : target.decisions().get(affected.path());
-    }
-
-    /** {@return ключ управляющей строки в эталоне или null, если переход к родителю не нужен} */
+    /** {@return адрес решения по родительской строке или null, если переход не нужен} */
     public String ownerKey() {
-        return owner == null ? null : owner.referencePath();
+        if (owner == null) return null;
+        return owner.existing == null ? owner.change.referencePath() : owner.existing.path();
     }
 
     /** {@return явное решение этой цели или null, если решение не принималось} */
     public Decision decision() {
+        if (existing != null) return target.edits().get(existing.path());
         return change == null ? null : target.decisions().get(change.path());
+    }
+
+    /** Переопределённая ветка определяет результат для всех вложенных строк только в своём контуре. */
+    boolean coversChildren() {
+        return change != null || existing != null && decision() != null;
     }
 
     /** {@return нужно ли явное решение, чтобы подготовить эту цель к записи} */
@@ -42,8 +45,9 @@ public record DecisionCell(TargetDecisions target, Change change, String readOnl
     /** Подставляет текст для ввода и отображения, отличая содержимое литерала от значения YAML. */
     public String value() {
         if (owner != null) return ownerKey().equals("$") ? "Файл целиком" : "В составе " + ownerKey();
-        if (change == null) return readOnly;
         Decision chosen = decision();
+        if (existing != null) return chosen == null ? existing.summary() : chosen.yaml();
+        if (change == null) return readOnly;
         if (chosen == null) return target.byField() ? change.valueText() : "Выбрать…";
         return switch (chosen.choice()) {
             case REFERENCE -> change.valueText();
@@ -54,9 +58,10 @@ public record DecisionCell(TargetDecisions target, Change change, String readOnl
 
     /** {@return короткое пояснение к значению без зависимости от выбранной цветовой темы} */
     public String caption() {
-        if (change == null && owner == null) return "Текущее значение";
+        if (existing != null) return decision() == null ? "Текущее значение · изменение с подтверждением" : "Изменено вручную";
+        if (change == null && owner == null) return readOnly;
         // Переход использует индекс эталона, а само решение привязано к исходному индексу цели.
-        Decision chosen = governingDecision();
+        Decision chosen = governing().decision();
         if (chosen == null && owner != null) return "Нужен выбор";
         if (chosen == null) return target.byField() ? "Копия эталона" : "Новое значение";
         return switch (chosen.choice()) {
@@ -80,7 +85,10 @@ public record DecisionCell(TargetDecisions target, Change change, String readOnl
 
     /** При сбросе новой копии восстанавливает наследование, у обычного поля возвращает статус ожидания. */
     void choose(Decision decision) {
-        if (decision == null) target.decisions().remove(change.path());
-        else target.decisions().put(change.path(), decision);
+        if (existing == null && change == null) return;
+        String path = existing == null ? change.path() : existing.path();
+        Map<String, Decision> values = existing == null ? target.decisions() : target.edits();
+        if (decision == null) values.remove(path);
+        else values.put(path, decision);
     }
 }

@@ -42,7 +42,10 @@ public record PreparedBatch(Map<FileReview, Map<String, Result>> results, List<S
                 check.run();
                 String location = name + " / " + review.relativePath();
                 Result result = validate(draft, location, reorder, check);
-                if (result.changed()) operations.add(action(result) + "   " + location);
+                if (result.changed()) {
+                    String note = draft.edits().isEmpty() ? "" : "   ·   изменены существующие значения";
+                    operations.add(action(result) + "   " + location + note);
+                }
                 prepared.put(name, result);
             });
             results.put(review, prepared);

@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CancellationException;
@@ -136,19 +137,40 @@ public record ComparedFile(String path, FileReview review, List<TargetDecisions>
     List<ParameterRow> rows(boolean reorder) {
         if (review == null) return List.of(new ParameterRow(this, "Ошибка чтения", "", List.of(), true));
         Map<String, Map<TargetDecisions, Change>> grouped = changesByPath();
-        List<ParameterRow> rows = new ArrayList<>();
+        Map<String, ParameterRow> indexed = new LinkedHashMap<>();
+        Map<String, Change> retained = retainedEdits();
         for (String path : parents.keySet()) {
-            Map<TargetDecisions, Change> changes = grouped.get(path);
-            if (changes == null) continue;
-            List<DecisionCell> cells = targets.stream().map(target -> cell(target, path, grouped)).toList();
-            Change source = changes.values().iterator().next();
-            rows.add(new ParameterRow(this, path, source.valueText(), cells, false));
+            Map<TargetDecisions, Change> changes = grouped.getOrDefault(path, Map.of());
+            Change source = changes.isEmpty() ? retained.get(path) : changes.values().iterator().next();
+            if (source == null) continue;
+            List<DecisionCell> cells = cells(path, changes, indexed);
+            String reference = source.valueText();
+            indexed.put(path, new ParameterRow(this, path, reference, cells, false));
         }
+        List<ParameterRow> rows = new ArrayList<>(indexed.values());
         if (targets.stream().anyMatch(target -> !target.automatic(reorder).isEmpty())) {
-            List<DecisionCell> cells = targets.stream().map(target -> new DecisionCell(target, null, target.automatic(reorder), null)).toList();
+            List<DecisionCell> cells = targets.stream()
+                    .map(target -> new DecisionCell(target, null, null, target.automatic(reorder), null)).toList();
             rows.add(new ParameterRow(this, "Структура файла", "Автоматически", cells, true));
         }
         return rows;
+    }
+
+    /** Оставляет изменённую ячейку доступной для сброса, даже если сосед переключил новую копию на весь файл. */
+    private Map<String, Change> retainedEdits() {
+        Set<String> edited = new HashSet<>();
+        targets.forEach(target -> edited.addAll(target.edits().keySet()));
+        if (edited.isEmpty()) return Map.of();
+
+        MigrationPlan copy = review.pairs().values().stream().map(ComparedPair::fields)
+                .filter(Objects::nonNull).findFirst().orElse(null);
+        if (copy == null) return Map.of();
+
+        Map<String, Change> retained = new HashMap<>();
+        for (Change field : copy.changes()) {
+            if (edited.contains(field.referencePath())) retained.put(field.referencePath(), field);
+        }
+        return retained;
     }
 
     /** Группирует активные решения по эталонному пути после переключения режима новой копии. */
@@ -161,15 +183,20 @@ public record ComparedFile(String path, FileReview review, List<TargetDecisions>
         return grouped;
     }
 
-    /** Учитывает родительское решение именно этой цели, включая ещё не раскрытую копию файла. */
-    private DecisionCell cell(TargetDecisions target, String path, Map<String, Map<TargetDecisions, Change>> grouped) {
-        Change change = grouped.get(path).get(target);
-        if (change != null) return new DecisionCell(target, change, "", null);
-        for (String key = parents.get(path); key != null; key = parents.get(key)) {
-            Map<TargetDecisions, Change> group = grouped.get(key);
-            if (group != null && group.containsKey(target)) return new DecisionCell(target, null, "", group.get(target));
+    /** Связывает потомка с ближайшей целиком заменённой веткой. Соседние контуры остаются независимыми. */
+    private List<DecisionCell> cells(String path, Map<TargetDecisions, Change> changes, Map<String, ParameterRow> rows) {
+        String key = parents.get(path);
+        while (key != null && !rows.containsKey(key)) key = parents.get(key);
+        ParameterRow parent = rows.get(key);
+        List<DecisionCell> cells = new ArrayList<>(targets.size());
+        for (int i = 0; i < targets.size(); i++) {
+            TargetDecisions target = targets.get(i);
+            DecisionCell ancestor = parent == null ? null : parent.cells().get(i).governing();
+            if (ancestor != null && ancestor.coversChildren())
+                cells.add(new DecisionCell(target, null, null, "", ancestor));
+            else cells.add(new DecisionCell(target, changes.get(target), target.plan().existing(path),
+                    target.unavailableReason(path), null));
         }
-
-        return new DecisionCell(target, null, target.currentValue(path), null);
+        return List.copyOf(cells);
     }
 }

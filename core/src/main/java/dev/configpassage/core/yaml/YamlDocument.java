@@ -170,4 +170,13 @@ public final class YamlDocument {
     public static YamlDocument parse(String text, Runnable checkCancelled) {
         return new YamlParser(text).parse(checkCancelled);
     }
+
+    /** Добавляет к диагностике название контура или путь вручную редактируемого параметра. */
+    public static YamlDocument parse(String location, String text, Runnable check) {
+        try {
+            return parse(text, check);
+        } catch (Problem error) {
+            throw error.at(location);
+        }
+    }
 }

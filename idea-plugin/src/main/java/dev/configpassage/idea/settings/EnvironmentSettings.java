@@ -1,16 +1,20 @@
 package dev.configpassage.idea.settings;
 
 import com.intellij.ide.util.PropertiesComponent;
+import com.intellij.openapi.Disposable;
 import com.intellij.openapi.components.PersistentStateComponent;
 import com.intellij.openapi.components.Service;
 import com.intellij.openapi.components.State;
 import com.intellij.openapi.components.Storage;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.util.Disposer;
 import dev.configpassage.core.enums.Choice;
 import dev.configpassage.core.environment.EnvironmentConfig;
+import java.beans.PropertyChangeListener;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import javax.swing.event.SwingPropertyChangeSupport;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -39,7 +43,8 @@ public final class EnvironmentSettings implements PersistentStateComponent<Envir
     private static final String TABLE_MODE = "ConfigPassage.tableMode";
     private final Project project;
     private final PropertiesComponent workspace;
-    private Data data = new Data();
+    private final SwingPropertyChangeSupport changes = new SwingPropertyChangeSupport(this, true);
+    private volatile Data data = new Data();
 
     /** IDEA создаёт сервис при первом обращении из этого проекта. */
     public EnvironmentSettings(Project project) {
@@ -57,6 +62,7 @@ public final class EnvironmentSettings implements PersistentStateComponent<Envir
     @Override
     public void loadState(@NotNull Data saved) {
         data = saved;
+        changes.firePropertyChange("settings", null, null);
     }
 
     /** {@return сохранённый текст для редактора настроек} */
@@ -87,6 +93,7 @@ public final class EnvironmentSettings implements PersistentStateComponent<Envir
     public void remember(String reference, List<String> targets) {
         workspace.setValue(SOURCE, reference);
         workspace.setList(TARGETS, targets);
+        changes.firePropertyChange("direction", null, null);
     }
 
     /**
@@ -110,5 +117,21 @@ public final class EnvironmentSettings implements PersistentStateComponent<Envir
         parse(yaml);
         data.yaml = yaml;
         workspace.setValue(TABLE_MODE, tableMode, false);
+        changes.firePropertyChange("settings", null, null);
+    }
+
+    /**
+     * Синхронизирует боковую панель и стартовый диалог в потоке Swing, в том числе при перезагрузке проекта.
+     * @param owner содержимое панели или диалог, при закрытии которого подписка снимается
+     * @param reload перечитать настройки, сохранив текущие отметки у доступных контуров
+     * @param restore показать последнее подтверждённое направление миграции
+     */
+    public void listen(Disposable owner, Runnable reload, Runnable restore) {
+        PropertyChangeListener listener = event -> {
+            if ("direction".equals(event.getPropertyName())) restore.run();
+            else reload.run();
+        };
+        changes.addPropertyChangeListener(listener);
+        Disposer.register(owner, () -> changes.removePropertyChangeListener(listener));
     }
 }

@@ -19,7 +19,7 @@ import javax.swing.JPopupMenu;
  * @param parent переход к родительской ветке, от которой зависит значение ячейки
  */
 public record CellMenu(BiConsumer<Choice, Boolean> decide, Runnable reset, Runnable fields, Runnable parent) {
-    /** Рисует меню рядом с активной ячейкой. Для уже заданного значения команды записи недоступны. */
+    /** Рисует меню рядом с активной ячейкой. Для существующего значения доступна только локальная правка. */
     void show(DecisionTable table, ParameterRow row, DecisionCell cell) {
         if (cell == null || !table.isEnabled() || table.isEditing()) return;
         JPopupMenu menu = commands(row, cell);
@@ -36,6 +36,10 @@ public record CellMenu(BiConsumer<Choice, Boolean> decide, Runnable reset, Runna
     private JPopupMenu commands(ParameterRow row, DecisionCell cell) {
         JPopupMenu menu = new JPopupMenu();
         if (cell.ownerKey() != null) menu.add(item("Перейти к решению", parent));
+        if (cell.existing() != null) {
+            menu.add(item("Изменить значение…", () -> decide.accept(Choice.CUSTOM, false)));
+            if (cell.decision() != null) menu.add(item("Сбросить", reset));
+        }
         if (cell.change() == null) return menu;
 
         choices(menu, cell, false);

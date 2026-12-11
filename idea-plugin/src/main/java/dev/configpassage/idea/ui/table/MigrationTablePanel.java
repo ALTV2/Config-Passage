@@ -26,7 +26,7 @@ import javax.swing.SwingUtilities;
 
 import static dev.configpassage.idea.ui.support.DialogControls.withSide;
 
-/** Единая таблица файлов. Предпросмотр занимает место только по запросу и следует за выбором ячейки. */
+/** Единая таблица файлов. Сначала показывает параметр выбранной ячейки. Предпросмотр можно свернуть. */
 final class MigrationTablePanel extends JPanel {
     private final SearchTextField query = new SearchTextField(false);
     final JBTextField search = query.getTextEditor();
@@ -46,6 +46,8 @@ final class MigrationTablePanel extends JPanel {
         this.table = table;
         preview = new TablePreview(project, owner);
         add(toolbar(), BorderLayout.NORTH);
+        fragment.setSelected(true);
+        fragment.setForeground(TableColors.ACCENT);
         fragment.setEnabled(false);
         full.setEnabled(false);
         split.setFirstComponent(new TableScrollPane(table));
@@ -132,6 +134,8 @@ final class MigrationTablePanel extends JPanel {
         DecisionCell cell = table.cell();
         if (cell == null) hint.setText("");
         else if (cell.ownerKey() != null) hint.setText("Enter — перейти к решению родительской ветки");
+        else if (cell.existing() != null) hint.setText(cell.decision() == null
+                ? "Enter — изменить с подтверждением" : "Enter — изменить      Delete — вернуть исходное");
         else if (cell.change() == null) {
             if (!table.row().automatic()) hint.setText("Только чтение");
             else hint.setText(cell.value().isEmpty() ? "Нет изменений в этом контуре" : "Изменится автоматически");

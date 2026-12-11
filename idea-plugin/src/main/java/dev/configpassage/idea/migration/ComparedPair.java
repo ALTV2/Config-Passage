@@ -62,6 +62,11 @@ public record ComparedPair(EditorSnapshot reference, EditorSnapshot target, Path
             preview = new Preview(reference.text(), 0);
         }
 
+        return checkedResult(preview);
+    }
+
+    /** Проверяет результат обоих интерфейсов по исходному снимку, включая кодировку и права на запись. */
+    public Result checkedResult(Preview preview) {
         boolean changed = target == null || !target.text().equals(preview.text());
         String issue = target == null ? YamlFiles.creationIssue(path, reference.charset(), preview.text())
                 : target.writeIssue(preview.text(), changed, formatIssue);

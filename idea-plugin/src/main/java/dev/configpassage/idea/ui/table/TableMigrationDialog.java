@@ -153,7 +153,7 @@ public final class TableMigrationDialog extends DialogWrapper {
         ComparedFile file = table.row().file();
         int column = MigrationTableModel.FIRST_TARGET + file.targets().indexOf(cell.target());
         if (table.goTo(file, cell.ownerKey(), column)) return;
-        if (cell.governingDecision() != null) view.pending.setSelected(false);
+        if (cell.governing().decision() != null) view.pending.setSelected(false);
         filter(false);
         if (!table.goTo(file, cell.ownerKey(), column)) {
             view.search.setText("");
@@ -164,7 +164,13 @@ public final class TableMigrationDialog extends DialogWrapper {
     /** Запрашивает ручной ввод один раз. Общая команда пропускает уже заполненные и существующие ячейки. */
     private void decide(Choice choice, boolean shared) {
         DecisionCell cell = table.cell();
-        if (loading || cell == null || cell.change() == null || shared && table.row().pending() == 0) return;
+        if (loading || cell == null) return;
+        if (cell.existing() != null && !shared && choice == Choice.CUSTOM
+                && table.getSelectedColumn() >= MigrationTableModel.FIRST_TARGET) {
+            ExistingValueDialog.edit(project, table.row(), cell).ifPresent(value -> choose(cell, value));
+            return;
+        }
+        if (cell.change() == null || shared && table.row().pending() == 0) return;
 
         ValueDialog.choose(project, cell.change(), choice, cell.decision(), shared)
                 .ifPresent(value -> applyChoice(cell, value, shared));
@@ -191,7 +197,8 @@ public final class TableMigrationDialog extends DialogWrapper {
     /** Ввод из редактора ячейки проходит тот же путь, что и решение из меню. */
     private void choose(DecisionCell cell, Decision decision) {
         model.choose(cell, decision);
-        refresh(decision != null);
+        if (cell.existing() == null) refresh(decision != null);
+        else rebuild();
     }
 
     /** Сразу убирает решённые строки. После последнего выбора открывает всю таблицу для проверки. */

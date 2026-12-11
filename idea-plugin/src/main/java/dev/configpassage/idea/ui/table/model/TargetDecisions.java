@@ -15,17 +15,22 @@ public final class TargetDecisions {
      * @param pair исходные документы и рассчитанные планы
      * @param fields признак редактирования по полям
      * @param decisions копия решений активного режима
+     * @param tablePlan план с индексом доступных значений этой цели
+     * @param edits подтверждённые правки существующих ячеек по адресам эталона
      */
-    public record Draft(ComparedPair pair, boolean fields, Map<String, Decision> decisions) {
+    public record Draft(ComparedPair pair, boolean fields, Map<String, Decision> decisions,
+                        MigrationPlan tablePlan, Map<String, Decision> edits) {
         /** Вычисляет результат именно для тех решений, которые были на экране при запуске задачи. */
         public ComparedPair.Result preview(boolean reorder, Runnable check) {
-            return pair.preview(fields, decisions, reorder, check);
+            if (edits.isEmpty()) return pair.preview(fields, decisions, reorder, check);
+            return pair.checkedResult(tablePlan.preview(decisions, edits, reorder, check));
         }
     }
 
     private final String name;
     private final ComparedPair pair;
-    private final Map<String, String> existing;
+    private final MigrationPlan tablePlan;
+    private final Map<String, Decision> edits = new HashMap<>();
     private final Map<String, Decision> documentDecisions = new HashMap<>();
     private final Map<String, Decision> fieldOverrides = new HashMap<>();
     private final boolean expandable;
@@ -35,7 +40,7 @@ public final class TargetDecisions {
     TargetDecisions(String name, ComparedPair pair, Set<String> paths, Runnable check) {
         this.name = name;
         this.pair = pair;
-        existing = pair.target() == null ? Map.of() : pair.plan().existingValues(paths, check);
+        tablePlan = pair.plan().forTable(paths, check);
         expandable = pair.fields() != null && pair.fields().changes().stream()
                 .anyMatch(change -> !change.referencePath().equals("$"));
     }
@@ -55,10 +60,10 @@ public final class TargetDecisions {
     }
 
     /** Описывает ячейку, если соседний контур требует решения, а эта цель такого параметра не добавляет. */
-    String currentValue(String referencePath) {
+    String unavailableReason(String referencePath) {
         if (missingFile()) return byField ? "По полям" : "В новом файле";
         if (referencePath.equals("$")) return "Файл есть";
-        return existing.getOrDefault(referencePath, "Другая структура");
+        return "Другая структура";
     }
 
     /** Переносит решения при перечитывании, только если оба исходных документа остались теми же. */
@@ -67,6 +72,9 @@ public final class TargetDecisions {
         byField = old.byField;
         documentDecisions.putAll(old.documentDecisions);
         fieldOverrides.putAll(old.fieldOverrides);
+        old.edits.forEach((path, value) -> {
+            if (tablePlan.existing(path) != null) edits.put(path, value);
+        });
     }
 
     /** Сравнивает версии открытых буферов, в том числе отсутствие нового файла в обоих снимках. */
@@ -76,13 +84,16 @@ public final class TargetDecisions {
 
     /** Учитывает ручные решения обоих режимов, включая временно скрытые поля новой копии. */
     boolean hasDraft() {
-        return byField || !documentDecisions.isEmpty() || !fieldOverrides.isEmpty();
+        return byField || !documentDecisions.isEmpty() || !fieldOverrides.isEmpty() || !edits.isEmpty();
     }
 
     /** {@return активный способ заполнения цели с учётом поэлементного режима новой копии} */
     public MigrationPlan plan() {
-        return byField ? pair.fields() : pair.plan();
+        return byField ? pair.fields() : tablePlan;
     }
+
+    /** Отдельное хранение защищает уже заданные значения от массового выбора для новых полей. */
+    Map<String, Decision> edits() { return edits; }
 
     /** Режимы не затирают решения друг друга при переключении. */
     Map<String, Decision> decisions() {
@@ -91,7 +102,7 @@ public final class TargetDecisions {
 
     /** {@return снимок выбора для расчёта без доступа к изменяемым данным Swing} */
     public Draft snapshot() {
-        return new Draft(pair, byField, Map.copyOf(decisions()));
+        return new Draft(pair, byField, Map.copyOf(decisions()), tablePlan, Map.copyOf(edits));
     }
 
     /** {@return требуется ли отдельная строка для автоматических изменений структуры или создания пустого файла} */

@@ -135,9 +135,11 @@ final class DecisionCellRenderer extends JPanel implements TableCellRenderer {
             detail.setText(cell.caption());
             text.add(detail);
             action.setIcon(AllIcons.General.ArrowUp);
-        } else if (cell.change() == null) {
-            main.setForeground(MUTED);
+        } else if (cell.existing() != null && cell.decision() == null) {
+            main.setForeground(hovered ? ACCENT : MUTED);
             action.setIcon(AllIcons.Nodes.Locked);
+        } else if (cell.change() == null && cell.existing() == null) {
+            main.setForeground(MUTED);
         } else {
             action.setIcon(AllIcons.General.ChevronDown);
             if (pending) showPending(cell, row, hovered);

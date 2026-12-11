@@ -60,7 +60,7 @@ final class TableInput extends MouseAdapter {
         if (cell == null) return;
         if (cell.ownerKey() != null) {
             menu.parent().run();
-        } else if (cell.change() != null) {
+        } else if (cell.change() != null || cell.existing() != null) {
             if (cell.inline() && table.editCellAt(table.getSelectedRow(), table.getSelectedColumn()))
                 table.getEditorComponent().requestFocusInWindow();
             else menu.decide().accept(Choice.CUSTOM, false);
@@ -95,17 +95,19 @@ final class TableInput extends MouseAdapter {
         if (SwingUtilities.isRightMouseButton(event) || actionAt(cell, event)) {
             table.changeSelection(row, column, false, false);
             if (cell.ownerKey() != null && SwingUtilities.isLeftMouseButton(event)) menu.parent().run();
+            else if (cell.existing() != null && cell.decision() == null && SwingUtilities.isLeftMouseButton(event))
+                menu.decide().accept(Choice.CUSTOM, false);
             else showMenu();
         } else if (event.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(event) && !cell.inline()) {
             menu.decide().accept(Choice.CUSTOM, false);
         }
     }
 
-    /** У пустого поля доступна вся поверхность, у заполненного — стрелка справа. */
+    /** У пустого поля доступна вся поверхность, у заполненного — область стрелки или замка справа. */
     private boolean actionAt(DecisionCell cell, MouseEvent event) {
         if (cell == null) return false;
         if (cell.ownerKey() != null || cell.pending()) return true;
-        if (cell.change() == null) return false;
+        if (cell.change() == null && cell.existing() == null) return false;
         Rectangle bounds = table.getCellRect(table.rowAtPoint(event.getPoint()), table.columnAtPoint(event.getPoint()), true);
         return event.getX() >= bounds.getMaxX() - JBUI.scale(34);
     }

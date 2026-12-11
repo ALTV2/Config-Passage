@@ -27,9 +27,23 @@ final class PreviewAssembler {
         this.check = check;
     }
 
-    /** Собирает родительскую коллекцию или вложенный литерал после расчёта всех его детей. */
-    void assemble(ComparedNode node) {
-        values.put(node, node.assemble(values, reorder, check));
+    /** Переводит адреса строк в исходные координаты цели. Нельзя подменить скрытый путь или целый файл. */
+    Map<String, Node> replacements(ExistingValues existing, Map<String, Decision> edits) {
+        if (edits.isEmpty()) return Map.of();
+        Map<String, Node> replacements = new HashMap<>();
+        edits.forEach((path, decision) -> {
+            check.run();
+            ExistingValue field = existing.get(path);
+            if (field == null || path.equals("$"))
+                throw new IllegalArgumentException("Значение недоступно для правки: " + path);
+            replacements.put(field.targetPath(), field.replace(decision, check));
+        });
+        return replacements;
+    }
+
+    /** Явная замена ветки имеет приоритет над автоматической сборкой её дочерних полей. */
+    void assemble(ComparedNode node, Node replacement) {
+        values.put(node, replacement != null ? replacement : node.assemble(values, reorder, check));
     }
 
     /**

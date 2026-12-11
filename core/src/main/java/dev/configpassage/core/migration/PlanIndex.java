@@ -7,6 +7,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,9 +31,10 @@ final class PlanIndex {
      * @param root пара корневых узлов, в том числе для двух пустых файлов
      * @param editFields разрешить изменение отдельных полей в новой копии эталона
      * @param placeholder текст заглушки для повторного сопоставления списков
+     * @param fields индекс существующих значений запрошенных строк таблицы
      * @param check прерывает обход, если пользователь закрыл окно или запустил новое сравнение
      */
-    PlanIndex(ComparedNode root, boolean editFields, String placeholder, Runnable check) {
+    PlanIndex(ComparedNode root, boolean editFields, String placeholder, ExistingValues fields, Runnable check) {
         this.editFields = editFields;
         YamlKeys keys = new YamlKeys();
         EmbeddedYaml embedded = new EmbeddedYaml();
@@ -43,7 +45,9 @@ final class PlanIndex {
         while (!pending.isEmpty()) {
             check.run();
             ComparedNode node = pending.pop();
-            node.compare(keys, embedded, editFields, placeholder, check).reversed().forEach(pending::push);
+            boolean expand = editFields || fields.needsContents(node);
+            node.compare(keys, embedded, expand, placeholder, check).reversed().forEach(pending::push);
+            fields.collect(node, check);
             register(node, details, additions, check);
         }
         changes = List.copyOf(additions);
@@ -80,13 +84,41 @@ final class PlanIndex {
         return decisions.get(path);
     }
 
-    /** {@return внутренний порядок сборки от листьев к корню без копирования списка для каждого предпросмотра} */
-    List<ComparedNode> bottomUp() {
-        return traversal.reversed();
+    /** {@return корень этого дерева, в том числе после раскрытия одинаковых вложенных документов} */
+    ComparedNode root() {
+        return traversal.getFirst();
     }
 
-    /** Читает только значения по путям, которые потребовались соседним контурам той же строки. */
-    Map<String, String> existingValues(Set<String> paths, Runnable check) {
-        return ExistingValues.select(traversal, paths, check);
+    /**
+     * Повторно использует готовое сопоставление списков и объектов. Дополнительный обход с разбором литералов
+     * нужен только для пути внутри совпадающего текста, который обычный план мог пропустить целиком.
+     */
+    PlanIndex forTable(ExistingValues fields, String placeholder, Runnable check) {
+        for (ComparedNode node : traversal) {
+            check.run();
+            if (node.editableLeaf() && fields.needsContents(node)) {
+                ComparedNode copy = ComparedNode.root(root().reference, root().target);
+                return new PlanIndex(copy, false, placeholder, fields, check);
+            }
+            fields.collect(node, check);
+        }
+        return this;
+    }
+
+    /** При замене всей ветки пропускает её внутренние решения. Сброс ветки вернёт их без повторного ввода. */
+    List<ComparedNode> activeNodes(Set<String> replacements, Runnable check) {
+        if (replacements.isEmpty()) return traversal.reversed();
+        List<ComparedNode> active = new ArrayList<>();
+        Set<ComparedNode> hidden = new HashSet<>();
+        for (ComparedNode node : traversal) {
+            check.run();
+            if (hidden.contains(node.parent)) {
+                hidden.add(node);
+                continue;
+            }
+            active.add(node);
+            if (!node.isEmbeddedRoot() && replacements.contains(node.path)) hidden.add(node);
+        }
+        return active.reversed();
     }
 }

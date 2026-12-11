@@ -84,10 +84,10 @@ final class ComparedNode {
     }
 
     /** Спускается в общие коллекции и встроенные документы. Общие конечные значения сохраняются из цели. */
-    List<ComparedNode> compare(YamlKeys keys, EmbeddedYaml embedded, boolean editFields, String placeholder, Runnable check) {
+    List<ComparedNode> compare(YamlKeys keys, EmbeddedYaml embedded, boolean expandIdentical, String placeholder, Runnable check) {
         if (reference == null || target == null || reference.kind != target.kind) return List.of();
         if (reference.kind == Kind.SCALAR) {
-            if (reference.isLiteralString() && target.isLiteralString() && (editFields || !reference.value.equals(target.value)))
+            if (reference.isLiteralString() && target.isLiteralString() && (expandIdentical || !reference.value.equals(target.value)))
                 expandLiteral(embedded, check);
         } else {
             referenceOrder = reference.kind == Kind.MAP ? fields(check) : items(keys, embedded, placeholder, check);

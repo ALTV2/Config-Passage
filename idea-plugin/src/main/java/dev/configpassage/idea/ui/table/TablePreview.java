@@ -45,21 +45,26 @@ final class TablePreview {
      */
     void show(ParameterRow row, DecisionCell cell, boolean fragment, boolean reorder) {
         String source = cell.target().name() + "  ·  " + row.file().path();
-        if (fragment && !row.automatic()) showParameter(cell, source, reorder);
+        if (fragment && !row.automatic()) showParameter(cell.governing(), source, reorder);
         else showFile(cell.target(), source, reorder);
     }
 
     /** Если у цели добавляется целый родитель, сравнивает его вместо недоступного для отдельной записи потомка. */
     private void showParameter(DecisionCell cell, String source, boolean reorder) {
         TargetDecisions target = cell.target();
-        Change change = cell.governingChange();
+        Decision decision = cell.decision();
+        if (cell.existing() != null) {
+            String title = decision == null ? "Без изменений" : "Будет записано";
+            diff.showChange(check -> cell.existing().diff(decision, check), source, title);
+            return;
+        }
+        Change change = cell.change();
         if (change == null) {
-            diff.message("В контуре " + target.name() + " значение уже задано. Для проверки откройте «Весь файл».");
+            diff.message("В контуре " + target.name() + " нет отдельного параметра. Для проверки откройте «Весь файл».");
             return;
         }
 
         MigrationPlan plan = target.plan();
-        Decision decision = cell.governingDecision();
         String before = target.byField() ? target.name() + "  ·  Копия эталона" : source;
         String after = decision == null && !target.byField() ? "Если взять из эталона" : "Будет записано";
         diff.showChange(check -> plan.previewChange(change.path(), decision, reorder, check), before, after);

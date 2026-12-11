@@ -120,6 +120,7 @@ public final class DecisionTable extends JBTable {
         String context = label + "  ·  " + cell.target().name();
         if (cell.ownerKey() != null) return context + "  ·  Перейти к " + cell.ownerKey() + "  ·  " + cell.caption();
         if (row.automatic()) return context + "  ·  " + (cell.value().isEmpty() ? "Нет изменений" : cell.value());
+        if (cell.existing() != null) return context + "  ·  " + cell.caption() + "  ·  Enter — изменить";
         if (cell.change() == null) return context + "  ·  Только чтение  ·  " + cell.value();
         return context + "  ·  " + (cell.pending() ? "Выбрать значение" : cell.caption()) + "  ·  Меню — Shift+F10";
     }

@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import static dev.configpassage.core.yaml.YamlDocument.parse;
+
 /**
  * План переноса одного относительного файла в один контур. При создании сопоставляет узлы эталона
  * и цели, в том числе содержимое подходящих строковых литералов. Многократный вызов
@@ -100,7 +102,7 @@ public final class MigrationPlan {
     private final boolean editFields;
     private final String placeholder;
     private final YamlLayout target;
-    private final ComparedNode root;
+    private final ExistingValues existing;
     private final PlanIndex index;
 
     /** Разбирает оба файла с проверкой отмены и запоминает различия в порядке обхода эталона. */
@@ -137,8 +139,9 @@ public final class MigrationPlan {
         this.placeholder = Objects.requireNonNull(placeholder);
         this.target = target;
         this.editFields = editFields;
-        root = ComparedNode.root(referenceDocument.root, target.doc.root);
-        index = new PlanIndex(root, editFields, placeholder, check);
+        existing = new ExistingValues(Set.of());
+        ComparedNode root = ComparedNode.root(referenceDocument.root, target.doc.root);
+        index = new PlanIndex(root, editFields, placeholder, existing, check);
     }
 
     /** {@return изменится ли структура цели с учётом выбранного порядка и ещё не заполненных добавлений} */
@@ -165,18 +168,33 @@ public final class MigrationPlan {
         return node.referencePosition();
     }
 
-    /** {@return краткие значения цели для сопоставленных путей эталона. Отсутствующих полей в карте нет} */
-    public Map<String, String> existingValues(Set<String> referencePaths, Runnable check) {
-        return index.existingValues(referencePaths, check);
+    /**
+     * Создаёт представление для строк общей таблицы. Использует уже разобранные документы, не меняя обычный план.
+     * @param paths пути добавлений из всех выбранных контуров в координатах эталона
+     * @param check проверка отмены для больших списков и встроенных документов
+     * @return план с доступом только к существующим значениям перечисленных строк
+     */
+    public MigrationPlan forTable(Set<String> paths, Runnable check) {
+        return paths.isEmpty() || editFields || index.root().target == null ? this : new MigrationPlan(this, paths, check);
     }
 
-    /** Указывает имя стороны и координаты, по которым можно найти ошибку входного файла. */
-    private static YamlDocument parse(String side, String text, Runnable check) {
-        try {
-            return YamlDocument.parse(text, check);
-        } catch (YamlDocument.Problem error) {
-            throw error.at(side);
-        }
+    /** Сопоставляет и одинаковые литералы, если в другом контуре внутри них есть добавления. */
+    private MigrationPlan(MigrationPlan original, Set<String> paths, Runnable check) {
+        placeholder = original.placeholder;
+        target = original.target;
+        editFields = false;
+        existing = new ExistingValues(paths);
+        index = original.index.forTable(existing, placeholder, check);
+    }
+
+    /** {@return значение существующей ячейки по пути эталона или null, если соответствия нет} */
+    public ExistingValue existing(String referencePath) {
+        return existing.get(referencePath);
+    }
+
+    /** {@return краткие подписи только существующих значений, включая YAML-null и вложенные документы} */
+    public Map<String, String> existingValues(Set<String> paths, Runnable check) {
+        return forTable(paths, check).existing.summaries();
     }
 
     /** {@return текст заглушки, используемый при записи значений} */
@@ -221,27 +239,28 @@ public final class MigrationPlan {
                 ChangeDetails.fragment(item.parent, after, check).text());
     }
 
-    /**
-     * Применяет решения снизу вверх. В новой копии файла исходные значения уже считаются заполненными.
-     *
-     * @param decisions выбор по путям текущего плана
-     * @param reorder выстроить общие поля и элементы списков в порядке эталона
-     * @param check проверка отмены во время сборки и печати документа
-     * @return текст предпросмотра, число открытых решений и отдельные фрагменты для интерфейса
-     * @throws IllegalArgumentException при неподходящем содержимом ручного решения
-     */
+    /** Собирает результат обычной миграции без разрешения заменять существующие значения. */
     public Preview preview(Map<String, Decision> decisions, boolean reorder, Runnable check) {
+        return preview(decisions, Map.of(), reorder, check);
+    }
+
+    /**
+     * Применяет решения и отдельно подтверждённые правки видимых ячеек. Ключи замен относятся к эталону.
+     * Отсутствие замены всегда сохраняет исходное значение цели.
+     */
+    public Preview preview(Map<String, Decision> decisions, Map<String, Decision> edits, boolean reorder, Runnable check) {
         PreviewAssembler result = new PreviewAssembler(reorder, check);
-        for (ComparedNode node : index.bottomUp()) {
+        Map<String, Node> replacements = result.replacements(existing, edits);
+        for (ComparedNode node : index.activeNodes(replacements.keySet(), check)) {
             check.run();
             if (index.requiresDecision(node)) {
                 Decision decision = decisions.get(node.path);
                 result.addDecision(node, decision, resolve(node, decision, check));
             } else {
-                result.assemble(node);
+                result.assemble(node, replacements.get(node.path));
             }
         }
-        return result.finish(root, target);
+        return result.finish(index.root(), target);
     }
 
     /** Локальный diff до первого выбора показывает эталон. В полную запись невыбранное значение ещё не попадает. */
