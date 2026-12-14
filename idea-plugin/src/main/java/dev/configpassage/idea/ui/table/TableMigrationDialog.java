@@ -65,6 +65,7 @@ public final class TableMigrationDialog extends DialogWrapper {
         setOKButtonText("Применить всё");
         setCancelButtonText("Закрыть");
         init();
+        view.sizeButton.preferTitleBar(this);
         bindActions();
         busy(true);
     }

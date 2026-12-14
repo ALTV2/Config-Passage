@@ -61,6 +61,7 @@ public final class MigrationDialog extends DialogWrapper {
         view.reorder.addActionListener(event -> scan());
         view.tabs.addChangeListener(event -> updateStatus());
         init();
+        view.sizeButton.preferTitleBar(this);
 
         DialogControls.onOpen(getWindow(), this::scan);
     }

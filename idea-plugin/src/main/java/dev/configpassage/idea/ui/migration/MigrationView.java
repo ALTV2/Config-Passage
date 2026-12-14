@@ -21,6 +21,7 @@ import static dev.configpassage.idea.ui.support.DialogControls.withSide;
 final class MigrationView extends JPanel {
     final FileSelector files = new FileSelector();
     final TargetTabs tabs = new TargetTabs();
+    final WindowSizeButton sizeButton = new WindowSizeButton();
     final JCheckBox reorder = new JCheckBox("Порядок как в эталоне", true);
     private final JButton next;
     private final JLabel progress = new JLabel();
@@ -39,7 +40,7 @@ final class MigrationView extends JPanel {
         if (targetCount > 4) tabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
         tabs.getAccessibleContext().setAccessibleName("Целевые контуры");
         progress.getAccessibleContext().setAccessibleName("Прогресс очереди");
-        add(withSide(header(reference), BorderLayout.LINE_END, new WindowSizeButton()), BorderLayout.NORTH);
+        add(withSide(header(reference), BorderLayout.LINE_END, sizeButton), BorderLayout.NORTH);
         // Минимальная ширина редактора diff растёт при разворачивании и мешает вернуть прежний размер окна.
         body.setMinimumSize(new Dimension(700, 320));
         body.add(tabs, "review");

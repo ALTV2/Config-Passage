@@ -32,6 +32,7 @@ final class MigrationTablePanel extends JPanel {
     private final SearchTextField query = new SearchTextField(false);
     final JBTextField search = query.getTextEditor();
     final JCheckBox pending = new JCheckBox("Только нерешённые", true);
+    final WindowSizeButton sizeButton = new WindowSizeButton();
     final JCheckBox reorder = new JCheckBox("Порядок как в эталоне", true);
     final JButton reload = new JButton("Перечитать");
     private final JToggleButton fragment = new JToggleButton("Параметр"), full = new JToggleButton("Весь файл");
@@ -46,7 +47,7 @@ final class MigrationTablePanel extends JPanel {
         super(new BorderLayout(0, JBUI.scale(12)));
         this.table = table;
         preview = new TablePreview(project, owner);
-        add(withSide(toolbar(), BorderLayout.LINE_END, new WindowSizeButton()), BorderLayout.NORTH);
+        add(withSide(toolbar(), BorderLayout.LINE_END, sizeButton), BorderLayout.NORTH);
         fragment.setSelected(true);
         fragment.setForeground(TableColors.ACCENT);
         fragment.setEnabled(false);
