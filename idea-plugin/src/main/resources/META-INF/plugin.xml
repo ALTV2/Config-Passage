@@ -4,7 +4,7 @@
     <version>${project.version}</version>
     <vendor>Config Propagation</vendor>
     <description>Migrate YAML files and embedded YAML and JavaScript configurations across project environments. Review new values per environment, preview the diff, and apply changes one file at a time or across services in a single table.</description>
-    <idea-version since-build="261" until-build="263.*"/>
+    <idea-version since-build="${idea.since}" until-build="${idea.until}"/>
     <depends>com.intellij.modules.platform</depends>
     <depends optional="true" config-file="config-propagation-yaml.xml">org.jetbrains.plugins.yaml</depends>
     <extensions defaultExtensionNs="com.intellij">

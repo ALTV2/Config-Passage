@@ -1,0 +1,22 @@
+subprojects {
+    apply plugin: 'java'
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.release = 21
+    }
+
+    // Прежнее ограничение распространяется и на исходники, и на тесты.
+    def checkJavaFileLength = tasks.register('checkJavaFileLength') {
+        def sources = fileTree('src') { include '**/*.java' }
+        inputs.files(sources)
+        doLast {
+            sources.each { source ->
+                if (source.readLines('UTF-8').size() >= 300)
+                    throw new GradleException("В файле ${source.name} должно быть меньше 300 строк")
+            }
+        }
+    }
+
+    check.dependsOn checkJavaFileLength
+}

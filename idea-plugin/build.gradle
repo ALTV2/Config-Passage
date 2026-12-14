@@ -1,0 +1,95 @@
+import groovy.json.JsonSlurper
+
+// Только стандартные каталоги. Для нестандартной установки или выбора версии есть -PideaHome.
+List<File> ideaInstallations() {
+    String os = System.getProperty('os.name')
+    File root = new File('/opt')
+    if (os.startsWith('Mac')) root = new File('/Applications')
+    if (os.startsWith('Windows')) root = new File(System.getenv('ProgramFiles') ?: 'C:/Program Files', 'JetBrains')
+
+    (root.listFiles() ?: []).findAll { it.isDirectory() && it.name ==~ /(?i)(intellij idea|idea).*/ }
+            .unique { it.canonicalPath }
+}
+
+Map readSdk(File directory) {
+    File home = directory.name.endsWith('.app') ? new File(directory, 'Contents') : directory
+    File info = ['Resources/product-info.json', 'product-info.json']
+            .collect { new File(home, it) }.find { it.isFile() }
+    if (!info) return null
+
+    def product
+    try {
+        product = new JsonSlurper().parse(info)
+    } catch (groovy.json.JsonException ignored) {
+        return null
+    }
+    if (!(product.productCode in ['IC', 'IU'])) return null
+
+    File compiler = ['jbr/bin/javac', 'jbr/bin/javac.exe', 'jbr/Contents/Home/bin/javac']
+            .collect { new File(home, it) }.find { it.isFile() }
+    if (!compiler || !new File(home, 'plugins/yaml/lib').isDirectory()) return null
+
+    [home: home, compiler: compiler, version: product.version, branch: product.buildNumber?.tokenize('.')?.first()]
+}
+
+def pluginVersion = project.version
+def path = providers.gradleProperty('ideaHome').orNull
+def directories = path ? [rootProject.file(path)] : ideaInstallations()
+def candidates = directories.collect { readSdk(it) }.findAll { it?.branch ==~ /2[56][1-3]/ }
+def sdk = candidates.size() == 1 ? candidates.first() : null
+def home = sdk?.home
+def compiler = sdk?.compiler
+def branch = sdk?.branch
+
+// Тесты ядра и просмотр задач доступны даже без установленной IDEA.
+def validateIdea = tasks.register('validateIdea') {
+    doLast {
+        if (candidates.size() > 1)
+            throw new GradleException("Найдено несколько версий IDEA. Выберите одну через -PideaHome. Варианты: ${candidates*.home}")
+        if (!sdk)
+            throw new GradleException('Укажите через -PideaHome путь к IntelliJ IDEA 2025 или 2026 с компилятором JBR и плагином YAML.')
+        logger.lifecycle("Целевая IntelliJ IDEA ${sdk.version} (ветка ${branch})")
+    }
+}
+
+dependencies {
+    implementation project(':core')
+    if (home) {
+        // Названия JAR различаются между выпусками IDEA. В ZIP библиотеки IDE не попадают.
+        compileOnly fileTree(home) { include 'lib/*.jar', 'plugins/yaml/lib/*.jar' }
+    }
+}
+
+compileJava {
+    dependsOn validateIdea
+    if (compiler) {
+        options.fork = true
+        options.forkOptions.executable = compiler.absolutePath
+    }
+}
+
+processResources {
+    dependsOn validateIdea
+    inputs.property('pluginVersion', pluginVersion)
+    inputs.property('ideaBranch', branch ?: '')
+    filesMatching('META-INF/plugin.xml') {
+        expand(project: [version: pluginVersion], idea: [since: branch, until: "${branch}.*"])
+    }
+}
+
+jar {
+    archiveBaseName = rootProject.name
+}
+
+def pluginZip = tasks.register('buildPlugin', Zip) {
+    group = 'build'
+    description = 'Собирает установочный ZIP под выбранную версию IntelliJ IDEA.'
+    archiveFileName = "${rootProject.name}-${pluginVersion}-idea-${branch}.zip"
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    into("${rootProject.name}/lib") {
+        from tasks.named('jar')
+        from configurations.runtimeClasspath
+    }
+}
+
+assemble.dependsOn pluginZip

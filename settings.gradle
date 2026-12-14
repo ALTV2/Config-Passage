@@ -1,0 +1,6 @@
+rootProject.name = 'config-propagation'
+include 'core', 'idea-plugin'
+
+dependencyResolutionManagement {
+    repositories { mavenCentral() }
+}

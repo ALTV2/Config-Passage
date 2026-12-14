@@ -1,5 +1,6 @@
-target/
 .idea/
 *.iml
 __pycache__/
 /plugin-testbed/
+.gradle/
+build/
