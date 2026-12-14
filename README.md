@@ -210,35 +210,23 @@ data:
 
 ## Как собрать ZIP
 
-Установите **JDK 21** и ту версию **IntelliJ IDEA**, для которой нужен плагин. Откройте терминал в корне проекта и запустите `./gradlew build` на macOS и Linux или `.\gradlew.bat build` в PowerShell.
+Установите **JDK 21** и ту версию **IntelliJ IDEA**, для которой нужен плагин. **Для сборки обязателен параметр `ideaHome`.** Gradle читает версию платформы из выбранной установки. Отдельно вводить номер версии не нужно.
 
-Если в стандартном каталоге есть ровно одна подходящая IDEA с JBR и плагином YAML, Gradle выберет её автоматически. Поиск идёт в `/Applications` на macOS, `%ProgramFiles%\JetBrains` на Windows и `/opt` на Linux.
+В корневом [gradle.properties](gradle.properties) укажите путь без кавычек, даже если в нём есть пробелы.
 
-Если версий несколько или IDEA установлена в другом месте, задайте `-PideaHome`. На Windows и Linux выберите папку с `lib`, `plugins` и `jbr`. На macOS можно указать приложение или его каталог `Contents`.
+| Система | Пример строки в `gradle.properties` |
+| --- | --- |
+| Windows | `ideaHome=C:/Program Files/JetBrains/IntelliJ IDEA 2025.3` |
+| macOS | `ideaHome=/Applications/IntelliJ IDEA.app` |
+| Linux | `ideaHome=/opt/idea` |
 
-**Windows, PowerShell**
+На Windows и Linux укажите папку с `lib`, `plugins` и `jbr`. На macOS подойдёт и каталог `Contents` внутри приложения. Чтобы оставить свой путь за пределами репозитория, можно задать `ideaHome` в пользовательском файле `~/.gradle/gradle.properties`.
 
-```powershell
-.\gradlew.bat build "-PideaHome=C:/Program Files/JetBrains/IntelliJ IDEA Community Edition 2025.1"
-```
-
-**macOS**
-
-```bash
-./gradlew build "-PideaHome=/Applications/IntelliJ IDEA.app"
-```
-
-**Linux**
-
-```bash
-./gradlew build -PideaHome=/opt/idea
-```
+Для сборки ZIP без тестов запустите в корне проекта `.\gradlew.bat buildPlugin` в PowerShell или `./gradlew buildPlugin` на macOS и Linux. Чтобы разово выбрать другую IDEA, передайте путь в командной строке, например `./gradlew buildPlugin "-PideaHome=/Applications/IntelliJ IDEA.app"`. Параметр командной строки имеет приоритет над значением из файла.
 
 При первом запуске Gradle Wrapper скачает Gradle. Для библиотек используется Maven Central, а SDK и компилятор плагина берутся из выбранной IDEA. Добавлять отдельный репозиторий JetBrains не нужно.
 
-Задача `build` запускает тесты ядра и собирает ZIP в `idea-plugin/build/distributions/`. Для сборки без тестов замените `build` на `buildPlugin`. Gradle определяет ветку платформы по файлу `product-info.json` и указывает её в имени ZIP и в `plugin.xml`. Например, для IDEA 2025.1.x получится `config-propagation-3.0.2-idea-251.zip`. Для IDEA 2025.2.x повторите команду с путём к этой установке. Архивы разных веток можно хранить рядом.
-
-Чтобы не вводить путь каждый раз, добавьте строку `ideaHome=C:/путь/к/IDEA` без кавычек в пользовательский файл `~/.gradle/gradle.properties`. Параметр командной строки имеет приоритет.
+Готовый ZIP появится в `idea-plugin/build/distributions/`. Gradle определяет ветку платформы по файлу `product-info.json` и указывает её в имени ZIP и в `plugin.xml`. Например, для IDEA 2025.1.x получится `config-propagation-3.0.2-idea-251.zip`. Для IDEA 2025.2.x повторите команду с путём к этой установке. Архивы разных веток можно хранить рядом.
 
 В самой IDEA откройте корневой проект как Gradle-проект. Если IDE предлагает подключить сборку, выберите **Load Gradle Project**. Укажите JDK 21 в **Settings → Build Tools → Gradle → Gradle JVM**. Запустите **Gradle → idea-plugin → Tasks → build → buildPlugin**.
 
@@ -263,4 +251,5 @@ data:
 - **Очередь пуста, хотя значения различаются.** Если ключи уже на месте, различающиеся порты и адреса останутся локальными. Проверьте направление переноса и маски исключений, если ожидали новый файл или параметр.
 - **Кнопка «Применить файл» пока недоступна.** Посмотрите счётчики всех целевых контуров, а также сообщения об ошибках YAML. Для записи должны быть готовы все цели этого файла.
 - **Gradle не видит IDEA.** Проверьте путь `ideaHome`. В выбранной установке должны быть каталоги `lib`, `plugins/yaml/lib` и `jbr`. Если в пути есть пробелы, заключите в кавычки весь аргумент `"-PideaHome=…"`.
+- **Ошибка `release version 21 not supported`.** Проверьте `Daemon JVM` в выводе `./gradlew --version`. Для сборки ядра укажите JDK 21 в настройке **Gradle JVM** или задайте `org.gradle.java.home` в пользовательском `gradle.properties`.
 - **Не удаётся запустить Gradle.** Выполните `./gradlew --version` и проверьте, какой JDK выбран для запуска. В терминале его можно задать через `JAVA_HOME`, в IDEA — через настройку **Gradle JVM**.
