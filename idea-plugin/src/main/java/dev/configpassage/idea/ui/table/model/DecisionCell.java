@@ -53,6 +53,7 @@ public record DecisionCell(TargetDecisions target, Change change, ExistingValue 
             case REFERENCE -> change.valueText();
             case CUSTOM -> chosen.yaml();
             case PLACEHOLDER -> target.plan().placeholder();
+            case SKIP -> "Пропущено";
         };
     }
 
@@ -68,6 +69,7 @@ public record DecisionCell(TargetDecisions target, Change change, ExistingValue 
             case REFERENCE -> "Из эталона";
             case CUSTOM -> "Своё значение";
             case PLACEHOLDER -> "Заглушка";
+            case SKIP -> "Не добавлять";
         };
     }
 

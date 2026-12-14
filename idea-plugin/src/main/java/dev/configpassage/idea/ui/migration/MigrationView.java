@@ -1,5 +1,6 @@
 package dev.configpassage.idea.ui.migration;
 
+import dev.configpassage.idea.ui.support.WindowSizeButton;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Dimension;
@@ -14,6 +15,7 @@ import javax.swing.JProgressBar;
 import javax.swing.JTabbedPane;
 
 import static dev.configpassage.idea.ui.support.DialogControls.button;
+import static dev.configpassage.idea.ui.support.DialogControls.withSide;
 
 /** Шапка очереди, рабочие вкладки и состояния ожидания, ошибки или завершения. */
 final class MigrationView extends JPanel {
@@ -37,7 +39,9 @@ final class MigrationView extends JPanel {
         if (targetCount > 4) tabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
         tabs.getAccessibleContext().setAccessibleName("Целевые контуры");
         progress.getAccessibleContext().setAccessibleName("Прогресс очереди");
-        add(header(reference), BorderLayout.NORTH);
+        add(withSide(header(reference), BorderLayout.LINE_END, new WindowSizeButton()), BorderLayout.NORTH);
+        // Минимальная ширина редактора diff растёт при разворачивании и мешает вернуть прежний размер окна.
+        body.setMinimumSize(new Dimension(700, 320));
         body.add(tabs, "review");
         body.add(messagePanel(), "message");
         add(body);

@@ -15,7 +15,8 @@ final class ChangeRenderer extends DefaultListCellRenderer {
 
     /** Читает решения при перерисовке, сохраняя стандартные шрифт и цвета списка IDEA. */
     ChangeRenderer(Map<String, Decision> decisions, String placeholder) {
-        labels = Map.of(Choice.REFERENCE, "из эталона", Choice.PLACEHOLDER, placeholder, Choice.CUSTOM, "своё");
+        labels = Map.of(Choice.REFERENCE, "из эталона", Choice.PLACEHOLDER, placeholder,
+                Choice.CUSTOM, "своё", Choice.SKIP, "пропущено");
         this.decisions = decisions;
         putClientProperty("html.disable", Boolean.TRUE);
     }

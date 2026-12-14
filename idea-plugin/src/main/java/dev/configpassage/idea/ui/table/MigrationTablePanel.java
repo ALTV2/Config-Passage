@@ -7,6 +7,7 @@ import com.intellij.ui.OnePixelSplitter;
 import com.intellij.ui.SearchTextField;
 import com.intellij.ui.components.JBTextField;
 import com.intellij.util.ui.JBUI;
+import dev.configpassage.idea.ui.support.WindowSizeButton;
 import dev.configpassage.idea.ui.table.grid.DecisionTable;
 import dev.configpassage.idea.ui.table.grid.TableColors;
 import dev.configpassage.idea.ui.table.grid.TableScrollPane;
@@ -45,7 +46,7 @@ final class MigrationTablePanel extends JPanel {
         super(new BorderLayout(0, JBUI.scale(12)));
         this.table = table;
         preview = new TablePreview(project, owner);
-        add(toolbar(), BorderLayout.NORTH);
+        add(withSide(toolbar(), BorderLayout.LINE_END, new WindowSizeButton()), BorderLayout.NORTH);
         fragment.setSelected(true);
         fragment.setForeground(TableColors.ACCENT);
         fragment.setEnabled(false);

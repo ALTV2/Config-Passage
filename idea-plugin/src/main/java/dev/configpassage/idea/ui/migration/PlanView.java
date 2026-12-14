@@ -10,7 +10,11 @@ import com.intellij.diff.util.DiffUserDataKeys;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.fileTypes.FileType;
 import com.intellij.openapi.project.Project;
+import dev.configpassage.core.enums.Choice;
+import dev.configpassage.core.migration.MigrationPlan;
+import dev.configpassage.core.migration.MigrationPlan.Change;
 import dev.configpassage.core.migration.MigrationPlan.ChangeDiff;
+import dev.configpassage.core.migration.MigrationPlan.Decision;
 import dev.configpassage.idea.ui.support.LatestTask;
 import dev.configpassage.idea.ui.support.ReferencePath;
 import java.awt.BorderLayout;
@@ -80,6 +84,14 @@ public final class PlanView {
         (referencePath == null ? full : fragment).setSelected(true);
         fragment.setEnabled(hasSelection);
         path.showPath(referencePath);
+    }
+
+    /** Подпись отличает предварительную подстановку эталона от принятого решения в обоих режимах. */
+    public void showParameter(MigrationPlan plan, Change change, Decision decision, boolean reorder, String before) {
+        String after = "Будет записано";
+        if (decision == null && !plan.inheritsReference()) after = "Если взять из эталона";
+        if (decision != null && decision.choice() == Choice.SKIP) after = "Добавление пропущено";
+        showChange(check -> plan.previewChange(change.path(), decision, reorder, check), before, after);
     }
 
     /** Показывает одну ветку от корня в обоих редакторах, чтобы IDEA подсветила изменение внутри неё. */

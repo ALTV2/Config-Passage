@@ -47,7 +47,7 @@ public final class MigrationPlan {
     /**
      * Решение для одного пути и одного контура.
      *
-     * @param choice источник итогового значения
+     * @param choice способ заполнения или явный пропуск добавления
      * @param yaml текст ручного ввода для {@link Choice#CUSTOM}
      * @param literalText следует ли записать введённый текст в литерал с сохранением переносов строк
      */
@@ -88,16 +88,17 @@ public final class MigrationPlan {
 
     /**
      * Результат предварительного применения выбранных действий.
-     *
      * @param text полный текст целевого файла с учётом выбранного порядка
      * @param unresolved число новых веток, у которых ещё нет решения
      * @param selectedFragments фрагменты ручных значений и заглушек по путям решений
+     * @param skipped пропущен весь корень или каждое его поле, поэтому новый файл создавать не нужно
      */
-    public record Preview(String text, int unresolved, Map<String, Fragment> selectedFragments) {
+    public record Preview(String text, int unresolved, Map<String, Fragment> selectedFragments, boolean skipped) {
         /** Создаёт результат без индивидуально изменённых фрагментов. */
-        public Preview(String text, int unresolved) {
-            this(text, unresolved, Map.of());
-        }
+        public Preview(String text, int unresolved) { this(text, unresolved, Map.of()); }
+
+        /** Сохраняет обычный результат, включая намеренное создание пустого файла. */
+        public Preview(String text, int unresolved, Map<String, Fragment> fragments) { this(text, unresolved, fragments, false); }
     }
 
     private final AdditionMode mode;
@@ -263,7 +264,7 @@ public final class MigrationPlan {
                 Decision decision = decisions.get(node.path);
                 result.addDecision(node, decision, resolve(node, decision, check));
             } else {
-                result.assemble(node, replacements.get(node.path));
+                result.assemble(node, replacements.get(node.path), inheritsReference());
             }
         }
         return result.finish(index.root(), target);
@@ -274,14 +275,14 @@ public final class MigrationPlan {
         return decision == null ? node.reference : resolve(node, decision, check);
     }
 
-    /** Реализует выбор значения. При отсутствии выбора наследует поле редактируемой копии
-     * или возвращает Java null для ещё не заполненного добавления. */
+    /** Java null исключает узел из результата. Счётчик различает пропуск и отсутствие решения. */
     private Node resolve(ComparedNode node, Decision decision, Runnable check) {
         if (decision == null) return inheritsReference() ? node.reference : null;
         if (decision.literalText() && (decision.choice() != Choice.CUSTOM || !node.reference.isLiteralString()))
             throw new IllegalArgumentException(node.path + " · текст можно ввести только для литеральной строки");
         return switch (decision.choice()) {
             case REFERENCE -> node.reference;
+            case SKIP -> null;
             case PLACEHOLDER -> Node.string(placeholder);
             case CUSTOM -> decision.literalText() ? Node.literal(decision.yaml()) : parseCustom(node.path, decision.yaml(), check);
         };

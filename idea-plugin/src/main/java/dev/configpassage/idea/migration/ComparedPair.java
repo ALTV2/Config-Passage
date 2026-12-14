@@ -69,6 +69,7 @@ public record ComparedPair(EditorSnapshot reference, EditorSnapshot target, Path
 
     /** Проверяет результат обоих интерфейсов по исходному снимку, включая кодировку и права на запись. */
     public Result checkedResult(Preview preview) {
+        if (target == null && preview.skipped()) return new Result(this, preview, false, "");
         boolean changed = target == null || !target.text().equals(preview.text());
         String issue = target == null ? YamlFiles.creationIssue(path, reference.charset(), preview.text())
                 : target.writeIssue(preview.text(), changed, formatIssue);
@@ -82,9 +83,10 @@ public record ComparedPair(EditorSnapshot reference, EditorSnapshot target, Path
 
     /** Повторяет изменяемые проверки доступа непосредственно перед записью подтверждённого результата. */
     String writeIssue(Result result) {
+        if (!result.changed()) return "";
         if (target == null) {
             return YamlFiles.creationIssue(path, reference.charset(), result.preview().text());
         }
-        return result.changed() && !target.writable() ? EditorSnapshot.READ_ONLY : "";
+        return !target.writable() ? EditorSnapshot.READ_ONLY : "";
     }
 }

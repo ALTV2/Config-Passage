@@ -13,13 +13,13 @@ import static dev.configpassage.idea.ui.support.DialogControls.button;
 /** Кнопки в режиме «По файлам». Те же названия используются в меню таблицы. */
 public final class DecisionButtons extends JPanel {
     /** Порядок решений одинаков в меню ячейки и на панели отдельного файла. */
-    public static final List<Choice> CHOICES = List.of(Choice.REFERENCE, Choice.CUSTOM, Choice.PLACEHOLDER);
+    public static final List<Choice> CHOICES = List.of(Choice.REFERENCE, Choice.CUSTOM, Choice.PLACEHOLDER, Choice.SKIP);
     private final BooleanSupplier pending;
     private final BiConsumer<Choice, Boolean> decide;
 
-    /** Располагает три действия вертикально. Стрелки нужны только при нескольких целях. */
+    /** Располагает действия вертикально. Стрелки нужны только при нескольких целях. */
     DecisionButtons(String placeholder, BooleanSupplier pending, BiConsumer<Choice, Boolean> decide) {
-        super(new GridLayout(3, 1, 4, 2));
+        super(new GridLayout(0, 1, 4, 2));
         this.pending = pending;
         this.decide = decide;
         for (Choice choice : CHOICES) {
@@ -34,6 +34,7 @@ public final class DecisionButtons extends JPanel {
             case REFERENCE -> "Взять из эталона";
             case CUSTOM -> "Ввести своё…";
             case PLACEHOLDER -> "Вставить заглушку";
+            case SKIP -> "Не добавлять";
         };
     }
 

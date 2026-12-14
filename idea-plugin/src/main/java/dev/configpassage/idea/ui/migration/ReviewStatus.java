@@ -31,7 +31,7 @@ record ReviewStatus(boolean ready, String button, String message) {
 
         if (calculating) return pending("Обновление предпросмотра…");
         if (unresolved > 0) return pending("Осталось решений: " + unresolved);
-        if (changed.isEmpty()) return new ReviewStatus(true, "Далее", "Файл уже актуален");
+        if (changed.isEmpty()) return new ReviewStatus(true, "Далее", "Нет изменений для записи");
         return new ReviewStatus(true, "Применить файл", "Готово к записи в " + String.join(", ", changed));
     }
 

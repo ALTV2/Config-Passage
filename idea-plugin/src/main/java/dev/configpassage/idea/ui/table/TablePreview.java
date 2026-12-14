@@ -65,9 +65,8 @@ final class TablePreview {
         }
 
         MigrationPlan plan = target.plan();
-        String before = target.plan().inheritsReference() ? target.name() + "  ·  Копия эталона" : source;
-        String after = decision == null && !target.plan().inheritsReference() ? "Если взять из эталона" : "Будет записано";
-        diff.showChange(check -> plan.previewChange(change.path(), decision, reorder, check), before, after);
+        String before = plan.inheritsReference() ? target.name() + "  ·  Копия эталона" : source;
+        diff.showParameter(plan, change, decision, reorder, before);
     }
 
     /** Для пустого документа без решения показывает гипотетическую копию эталона и прямо указывает это в заголовке. */
@@ -80,8 +79,7 @@ final class TablePreview {
             return;
         }
 
-        String title = target.missingFile() ? "Новый файл" : "Результат";
         diff.showChange(check -> new ChangeDiff(before, draft.preview(reorder, check).preview().text()),
-                source, incomplete ? "Выбранные изменения" : title);
+                source, incomplete ? "Выбранные изменения" : "Результат");
     }
 }

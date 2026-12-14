@@ -37,7 +37,7 @@ public final class DecisionPanel extends JPanel {
     private final Consumer<Change> onSelect;
 
     /**
-     * Создаёт список добавлений одной цели и три кнопки принятия решения.
+     * Создаёт список добавлений одной цели и кнопки принятия решения.
      * @param project проект для редактора ручного значения
      * @param onChange пересчитывает предпросмотр после смены решения
      * @param onSelect показывает выбранный фрагмент, а при пустом списке — весь файл
@@ -92,12 +92,14 @@ public final class DecisionPanel extends JPanel {
     /** Обрабатывает повторный выбор строки, для которого Swing не создаёт события смены выделения. */
     private void listenForRepeatClick() {
         list.addMouseListener(new MouseAdapter() {
-            /** Повторный щелчок по выбранной строке возвращает от полного файла к её фрагменту. */
+            /** Двойной щелчок принимает эталон только для ещё не решённой строки текущего контура. */
             @Override
             public void mouseClicked(MouseEvent event) {
                 int index = list.getSelectedIndex();
                 if (index < 0 || !SwingUtilities.isLeftMouseButton(event)) return;
-                if (list.getCellBounds(index, index).contains(event.getPoint())) onSelect.accept(selected());
+                if (!list.getCellBounds(index, index).contains(event.getPoint())) return;
+                if (event.getClickCount() == 2 && !decided(selected())) decide(Choice.REFERENCE, false);
+                else onSelect.accept(selected());
             }
         });
     }

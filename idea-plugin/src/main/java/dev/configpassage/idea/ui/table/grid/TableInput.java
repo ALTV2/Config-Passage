@@ -12,14 +12,16 @@ import java.awt.event.MouseEvent;
 import javax.swing.AbstractAction;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 
 /**
- * Команды мыши и клавиатуры для одной таблицы. Хранит только положение указателя.
+ * Команды мыши и клавиатуры для одной таблицы.
  * Для каждого действия заново запрашивает ячейку, поскольку после выбора фильтр может скрыть строку.
  */
 final class TableInput extends MouseAdapter {
     private final DecisionTable table;
     private final CellMenu menu;
+    private Timer menuTimer;
     private int hoverRow = -1;
     private int hoverColumn = -1;
 
@@ -50,7 +52,10 @@ final class TableInput extends MouseAdapter {
         table.getInputMap().put(key, name);
         table.getActionMap().put(name, new AbstractAction() {
             /** Выполняет команду в потоке событий открытого окна. */
-            @Override public void actionPerformed(ActionEvent event) { command.run(); }
+            @Override public void actionPerformed(ActionEvent event) {
+                cancelMenu();
+                command.run();
+            }
         });
     }
 
@@ -85,20 +90,43 @@ final class TableInput extends MouseAdapter {
         table.setCursor(Cursor.getDefaultCursor());
     }
 
-    /** При открытии меню правой кнопкой сначала выделяет именно ту цель, на которую указал пользователь. */
+    /** Второе нажатие отменяет одиночный щелчок до того, как меню перехватит отпускание мыши. */
+    @Override public void mousePressed(MouseEvent event) { cancelMenu(); }
+
+    /** При смене параметра или фильтра отложенное меню прежней цели больше не нужно. */
+    void cancelMenu() {
+        if (menuTimer != null) menuTimer.stop();
+        menuTimer = null;
+    }
+
+    /** Для клика по центру пустой ячейки ждём системный интервал двойного щелчка. */
+    private void deferMenu(DecisionCell cell) {
+        Object interval = table.getToolkit().getDesktopProperty("awt.multiClickInterval");
+        menuTimer = new Timer(interval instanceof Integer ms ? ms : 500, event -> {
+            menuTimer = null;
+            if (table.isFocusOwner() && table.cell() == cell && cell.pending()) showMenu();
+        });
+        menuTimer.setRepeats(false);
+        menuTimer.start();
+    }
+
+    /** Стрелка и правая кнопка открывают меню сразу. Двойной щелчок подтверждает только выбранную цель. */
     @Override public void mouseClicked(MouseEvent event) {
         int row = table.rowAtPoint(event.getPoint());
         int column = table.columnAtPoint(event.getPoint());
         DecisionCell cell = table.sheet().cell(row, column);
-        if (cell == null || table.isEditing() || !table.isEnabled()) return;
+        if (cell == null || table.isEditing() || !table.isEnabled() || event.getClickCount() > 2) return;
 
-        if (SwingUtilities.isRightMouseButton(event) || actionAt(cell, event)) {
+        boolean left = SwingUtilities.isLeftMouseButton(event);
+        if (SwingUtilities.isRightMouseButton(event) || left && actionAt(cell, event)) {
             table.changeSelection(row, column, false, false);
-            if (cell.ownerKey() != null && SwingUtilities.isLeftMouseButton(event)) menu.parent().run();
-            else if (cell.existing() != null && cell.decision() == null && SwingUtilities.isLeftMouseButton(event))
-                menu.decide().accept(Choice.CUSTOM, false);
+            if (!left) showMenu();
+            else if (cell.pending() && event.getClickCount() == 2) menu.decide().accept(Choice.REFERENCE, false);
+            else if (cell.pending() && !atArrow(event)) deferMenu(cell);
+            else if (cell.ownerKey() != null) menu.parent().run();
+            else if (cell.existing() != null && cell.decision() == null) menu.decide().accept(Choice.CUSTOM, false);
             else showMenu();
-        } else if (event.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(event) && !cell.inline()) {
+        } else if (left && event.getClickCount() == 2 && !cell.inline()) {
             menu.decide().accept(Choice.CUSTOM, false);
         }
     }
@@ -108,6 +136,11 @@ final class TableInput extends MouseAdapter {
         if (cell == null) return false;
         if (cell.ownerKey() != null || cell.pending()) return true;
         if (cell.change() == null && cell.existing() == null) return false;
+        return atArrow(event);
+    }
+
+    /** Область кнопки справа не зависит от ширины текста значения. */
+    private boolean atArrow(MouseEvent event) {
         Rectangle bounds = table.getCellRect(table.rowAtPoint(event.getPoint()), table.columnAtPoint(event.getPoint()), true);
         return event.getX() >= bounds.getMaxX() - JBUI.scale(34);
     }

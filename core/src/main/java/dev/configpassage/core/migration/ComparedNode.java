@@ -60,6 +60,7 @@ final class ComparedNode {
 
     /** Вставляет только выбранный элемент в исходную группу цели, сохраняя локальные значения и порядок её соседей. */
     Node groupWithItem(Node value, boolean reorder, Runnable check) {
+        if (value == null) return parent.target;
         List<Node> items = new ArrayList<>(parent.target.children());
         int position = reorder ? insertionPosition(items.size(), check) : items.size();
         items.add(position, value);
@@ -246,11 +247,13 @@ final class ComparedNode {
     }
 
     /** Собирает результат из решений по дочерним узлам. Совпадение всех детей сохраняет исходный текст цели. */
-    Node assemble(Map<ComparedNode, Node> values, boolean reorder, Runnable check) {
+    Node assemble(Map<ComparedNode, Node> values, boolean reorder, boolean copy, Runnable check) {
+        // Пустой родитель пропущенных полей нужен лишь там, где он уже был в целевом файле.
+        boolean omitEmpty = copy || isAddition();
         Node base = target == null ? reference : target;
         if (embeddedTarget != null) {
             Node root = values.get(referenceOrder.getFirst());
-            if (root == null && isAddition()) return null;
+            if (root == null && omitEmpty) return null;
             return root == embeddedTarget.root() ? base : base.withLiteralText(embeddedTarget.replaceRoot(root, check));
         }
         if (targetOrder == null) return reference == null ? null : target;
@@ -263,7 +266,7 @@ final class ComparedNode {
             result.add(value);
         }
 
-        if (result.isEmpty() && isAddition()) return null;
+        if (result.isEmpty() && omitEmpty) return null;
         return result.equals(base.children()) ? base : base.withChildren(result);
     }
 }

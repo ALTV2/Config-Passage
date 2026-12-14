@@ -173,6 +173,7 @@ final class DecisionCellRenderer extends JPanel implements TableCellRenderer {
         switch (cell.decision().choice()) {
             case REFERENCE -> main.setIcon(AllIcons.General.GreenCheckmark);
             case CUSTOM -> main.setIcon(AllIcons.Actions.Edit);
+            case SKIP -> main.setForeground(MUTED);
             case PLACEHOLDER -> {
                 main.setForeground(MOCK);
                 main.setIcon(AllIcons.General.TodoDefault);

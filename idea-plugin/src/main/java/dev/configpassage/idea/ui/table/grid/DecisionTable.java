@@ -10,6 +10,7 @@ import dev.configpassage.idea.ui.table.model.TargetDecisions;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.event.MouseEvent;
+import java.util.EventObject;
 import java.util.function.Consumer;
 import javax.swing.ListSelectionModel;
 import javax.swing.event.ChangeEvent;
@@ -104,6 +105,15 @@ public final class DecisionTable extends JBTable {
         return getParent() != null && getParent().getWidth() >= getPreferredSize().width;
     }
 
+    /** Двойной щелчок по новой цели принимает эталон. Редактор не должен перехватывать второе нажатие. */
+    @Override public boolean editCellAt(int row, int column, EventObject event) {
+        if (event instanceof MouseEvent mouse && mouse.getClickCount() > 1) {
+            DecisionCell cell = sheet.cell(row, column);
+            if (cell != null && cell.pending()) return false;
+        }
+        return super.editCellAt(row, column, event);
+    }
+
     /** Возвращает полный путь и подсказку к действию. Содержимое конфигов не интерпретируется как HTML. */
     @Override public String getToolTipText(MouseEvent event) {
         return tooltip(sheet, rowAtPoint(event.getPoint()), columnAtPoint(event.getPoint()));
@@ -122,7 +132,7 @@ public final class DecisionTable extends JBTable {
         if (row.automatic()) return context + "  ·  " + (cell.value().isEmpty() ? "Нет изменений" : cell.value());
         if (cell.existing() != null) return context + "  ·  " + cell.caption() + "  ·  Enter — изменить";
         if (cell.change() == null) return context + "  ·  Только чтение  ·  " + cell.value();
-        return context + "  ·  " + (cell.pending() ? "Выбрать значение" : cell.caption()) + "  ·  Меню — Shift+F10";
+        return context + "  ·  " + (cell.pending() ? "Двойной щелчок — взять из эталона" : cell.caption()) + "  ·  Меню — Shift+F10";
     }
 
     /** Выделяет ячейку и показывает её целиком даже после горизонтальной прокрутки к дальней цели. */
@@ -159,11 +169,13 @@ public final class DecisionTable extends JBTable {
 
     /** Синхронизирует кнопки и diff только после восстановления выбора в обновлённой таблице. */
     private void changed(boolean adjusting) {
+        input.cancelMenu();
         if (!adjusting && !refreshing) selection.run();
     }
 
     /** После решения переходит к соседнему контуру этой же строки или к ближайшей нерешённой строке. */
     public void filter(String search, boolean pending, boolean advance) {
+        input.cancelMenu();
         int index = getSelectedRow(), column = getSelectedColumn();
         ParameterRow previous = sheet.row(index);
         refreshing = true;

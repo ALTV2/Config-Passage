@@ -39,7 +39,7 @@ final class BranchPreview {
             List<Node> children = value == null ? List.of() : part.key == null ? List.of(value) : List.of(part.key, value);
             value = part.parent.reference.withChildren(children);
         }
-        return Node.literal(script.replaceRoot(value, check));
+        return value == null ? null : Node.literal(script.replaceRoot(value, check));
     }
 
     /** Восстанавливает цепочку ключей и элементов списка. Корень встроенного документа добавляет знак | к полю. */

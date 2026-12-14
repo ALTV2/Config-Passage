@@ -248,6 +248,7 @@ public final class TableMigrationDialog extends DialogWrapper {
         }
         boolean preparing = model.progress().remaining() == 0 && ready == null;
         if (preparing) view.message("Проверка перед записью…", true);
+        else if (ready != null && ready.operations().isEmpty()) view.message("Нет изменений для записи", false);
         else view.summary(model.progress());
         setOKActionEnabled(ready != null && !ready.operations().isEmpty() && !table.isEditing());
     }
@@ -271,7 +272,7 @@ public final class TableMigrationDialog extends DialogWrapper {
             table.getCellEditor().cancelCellEditing();
             return;
         }
-        boolean dirty = files.stream().anyMatch(ComparedFile::hasDraft);
+        boolean dirty = (ready == null || !ready.operations().isEmpty()) && files.stream().anyMatch(ComparedFile::hasDraft);
         if (!dirty || Messages.showOkCancelDialog(view, "Введённые значения и выбранные решения будут потеряны.",
                 "Закрыть таблицу?", "Закрыть без записи", "Вернуться к таблице", Messages.getQuestionIcon()) == Messages.OK)
             super.doCancelAction();

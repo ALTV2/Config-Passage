@@ -40,6 +40,7 @@ public final class EnvironmentSettings implements PersistentStateComponent<Envir
 
     private static final String SOURCE = "ConfigPassage.lastReference";
     private static final String TARGETS = "ConfigPassage.lastTargets";
+    private static final boolean DEFAULT_TABLE_MODE = true;
     private static final String TABLE_MODE = "ConfigPassage.tableMode";
     private static final String SPLIT_KEYS = "ConfigPropagation.splitNewKeys";
     private final Project project;
@@ -71,9 +72,9 @@ public final class EnvironmentSettings implements PersistentStateComponent<Envir
         return data.yaml;
     }
 
-    /** {@return выбран ли табличный режим для этого проекта. По умолчанию файлы открываются по очереди} */
+    /** {@return выбран ли табличный режим для этого проекта. По умолчанию открывается общая таблица} */
     public boolean tableMode() {
-        return workspace.getBoolean(TABLE_MODE, false);
+        return workspace.getBoolean(TABLE_MODE, DEFAULT_TABLE_MODE);
     }
 
     /** {@return нужно ли выводить отдельные строки для новых ключей. Для старых проектов включено по умолчанию} */
@@ -123,7 +124,7 @@ public final class EnvironmentSettings implements PersistentStateComponent<Envir
     public void update(String yaml, boolean tableMode, boolean splitNewKeys) {
         parse(yaml);
         data.yaml = yaml;
-        workspace.setValue(TABLE_MODE, tableMode, false);
+        workspace.setValue(TABLE_MODE, tableMode, DEFAULT_TABLE_MODE);
         workspace.setValue(SPLIT_KEYS, splitNewKeys, true);
         changes.firePropertyChange("settings", null, null);
     }

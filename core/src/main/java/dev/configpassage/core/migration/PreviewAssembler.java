@@ -42,13 +42,13 @@ final class PreviewAssembler {
     }
 
     /** Явная замена ветки имеет приоритет над автоматической сборкой её дочерних полей. */
-    void assemble(ComparedNode node, Node replacement) {
-        values.put(node, replacement != null ? replacement : node.assemble(values, reorder, check));
+    void assemble(ComparedNode node, Node replacement, boolean copy) {
+        values.put(node, replacement != null ? replacement : node.assemble(values, reorder, copy, check));
     }
 
     /**
-     * Учитывает добавление или переопределение поля новой копии. Java null означает отсутствие решения,
-     * а YAML null представлен обычным узлом и должен попасть в результат.
+     * Пропущенный узел и незаполненное добавление не попадают в результат, но только второе ждёт решения.
+     * YAML null представлен обычным узлом и сохраняется как значение.
      *
      * @param node параметр в сопоставленном дереве
      * @param decision явный выбор пользователя либо null для ещё не изменённой копии или нерешённой ветки
@@ -56,7 +56,7 @@ final class PreviewAssembler {
      */
     void addDecision(ComparedNode node, Decision decision, Node value) {
         if (value == null) {
-            unresolved++;
+            if (decision == null) unresolved++;
             return;
         }
 
@@ -67,7 +67,10 @@ final class PreviewAssembler {
 
     /** Возвращает текст с оформлением цели и неизменяемые фрагменты для списка решений. */
     Preview finish(ComparedNode root, YamlLayout target) {
-        String text = target.replaceRoot(values.get(root), check, true);
-        return new Preview(text, unresolved, Map.copyOf(fragments));
+        Node value = values.get(root);
+        boolean skipped = value == null && root.reference != null && unresolved == 0;
+        // У пропущенной копии нет даже заголовка. Комментарии прежнего пустого файла остаются на месте.
+        String text = skipped && target.root() != null ? "" : target.replaceRoot(value, check, true);
+        return new Preview(text, unresolved, Map.copyOf(fragments), skipped);
     }
 }

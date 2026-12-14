@@ -180,6 +180,8 @@ final class TargetPanel extends JPanel {
 
         if (change != null) {
             showChange(change);
+        } else if (result != null && pair.target() == null && result.preview().skipped()) {
+            diff.message("Создание файла пропущено");
         } else if (result != null) {
             String original = pair.target() == null ? "" : pair.target().text();
             diff.showResult(original, result.preview().text());
@@ -195,8 +197,7 @@ final class TargetPanel extends JPanel {
         Decision decision = choices.decision(change);
         boolean ordered = reorder.getAsBoolean();
         String before = copy ? "Копия эталона" : "Текущая цель";
-        String after = copy || decision != null ? "Будет записано" : "Если взять из эталона";
-        diff.showChange(check -> plan.previewChange(change.path(), decision, ordered, check), before, after);
+        diff.showParameter(plan, change, decision, ordered, before);
     }
 
     /** {@return есть ли ошибка или открытые решения, к которым можно перейти с готовой вкладки} */
@@ -220,7 +221,7 @@ final class TargetPanel extends JPanel {
         if (result == null) return "…";
         int remaining = result.preview().unresolved();
         if (remaining != 0) return "Без решения: " + remaining;
-        if (pair.target() == null) return "Новый файл";
+        if (pair.target() == null) return result.changed() ? "Новый файл" : "Пропущено";
         return result.changed() ? "Готово" : "Без изменений";
     }
 
