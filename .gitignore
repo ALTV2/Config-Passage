@@ -4,3 +4,4 @@ __pycache__/
 /plugin-testbed/
 .gradle/
 build/
+/.env

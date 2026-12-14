@@ -19,17 +19,31 @@ Map readSdk(File home) {
     }
 }
 
+// Читаем только IDEA_PATH. Обратные слеши в путях Windows остаются без изменений.
+String localIdeaPath() {
+    def file = rootProject.layout.projectDirectory.file('.env')
+    String text = providers.fileContents(file).asText.orNull
+    String line = text?.readLines()?.find { it ==~ /\s*(?:export\s+)?IDEA_PATH\s*=.*/ }
+    if (!line) return null
+
+    String value = line.split('=', 2)[1].trim()
+    def quoted = value =~ /^(['"])(.*)\1\s*(?:#.*)?$/
+    return quoted.matches() ? quoted.group(2).trim() : value.replaceFirst(/(^|\s+)#.*/, '')
+}
+
 def pluginVersion = project.version
 def path = providers.gradleProperty('ideaHome').orNull?.trim()
+        ?: providers.environmentVariable('IDEA_PATH').orNull?.trim()
+        ?: localIdeaPath()
 def sdk = path ? readSdk(rootProject.file(path)) : null
 def branch = sdk?.branch ?: ''
 
 // Отложенная проверка позволяет запускать :core:test без IDEA.
 def validateIdea = tasks.register('validateIdea') {
     doLast {
-        if (!path) throw new GradleException('Задайте ideaHome в gradle.properties или передайте -PideaHome=путь_к_IDEA.')
-        if (!sdk) throw new GradleException("Проверьте ideaHome=$path. Нужна IntelliJ IDEA 2025 или 2026 с JBR и плагином YAML.")
-        logger.lifecycle("Целевая IntelliJ IDEA ${sdk.version} (ветка ${branch})")
+        if (!path) throw new GradleException('Задайте IDEA_PATH в корневом .env, в окружении или передайте -PideaHome=путь_к_IDEA.')
+        if (!sdk) throw new GradleException("Проверьте путь к IDEA «$path». Нужна IntelliJ IDEA 2025 или 2026 с JBR и плагином YAML.")
+        logger.lifecycle("Целевая IntelliJ IDEA ${sdk.version} (ветка ${branch}) — ${sdk.home}")
     }
 }
 

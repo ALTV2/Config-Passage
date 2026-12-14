@@ -244,19 +244,23 @@ data:
 
 ### 1. Выберите версию IDEA
 
-Для сборки плагина из `master` или `release-3.0.3` **нужно указать `ideaHome`**.
+Установите **JDK 21** для Gradle и нужную версию **IntelliJ IDEA**. Создайте файл `.env` в корне проекта рядом с `gradlew` и добавьте одну строку для своей системы. Git игнорирует этот файл.
 
-Установите **JDK 21** для Gradle и нужную версию **IntelliJ IDEA**. В корневом [gradle.properties](gradle.properties) заполните строку `ideaHome=`. Укажите путь к установленной IDE. Gradle определит версию IDEA по файлу `product-info.json`.
-
-| Система | Пример строки в `gradle.properties` |
+| Система | Пример строки в `.env` |
 | --- | --- |
-| Windows | `ideaHome=C:/Program Files/JetBrains/IntelliJ IDEA 2025.3` |
-| macOS | `ideaHome=/Applications/IntelliJ IDEA.app` |
-| Linux | `ideaHome=/opt/idea` |
+| Windows | `IDEA_PATH="C:/Program Files/JetBrains/IntelliJ IDEA 2025.3"` |
+| macOS | `IDEA_PATH="/Applications/IntelliJ IDEA.app"` |
+| Linux | `IDEA_PATH=/opt/idea` |
 
-**В файле свойств пишите путь без кавычек, даже если в нём есть пробелы.** На Windows используйте прямые слеши `/`. Одиночная обратная косая черта `\` при чтении свойств может исчезнуть или изменить следующий символ.
+На Windows и Linux выберите папку с `lib`, `plugins` и `jbr`. На macOS подойдёт приложение `.app` или его каталог `Contents`. Gradle определит версию IDEA по `product-info.json`.
 
-На Windows и Linux выберите корневую папку IDEA, внутри которой находятся `lib`, `plugins` и `jbr`. На macOS подойдёт и каталог `Contents` внутри приложения. Чтобы сохранить путь только у себя, можно заполнить `ideaHome` в пользовательском файле `~/.gradle/gradle.properties`. Он имеет приоритет над файлом проекта.
+**Как Gradle выбирает путь к IDEA**
+
+1. Сначала Gradle проверяет свойство `ideaHome`. Параметр `-PideaHome` имеет приоритет над `~/.gradle/gradle.properties`, а пользовательский файл — над [gradle.properties](gradle.properties) проекта.
+2. Если `ideaHome` пуст, Gradle проверяет переменную окружения `IDEA_PATH`.
+3. Если и она пуста, Gradle читает `IDEA_PATH` из корневого `.env`.
+
+В `.env` кавычки необязательны. В `gradle.properties` указывайте путь без кавычек, на Windows используйте прямые слеши `/`.
 
 ### 2. Соберите плагин без тестов
 
@@ -274,7 +278,7 @@ data:
 ./gradlew buildPlugin
 ```
 
-Для разовой сборки можно передать `-PideaHome` вместо редактирования файла. В PowerShell заключите в кавычки **весь аргумент** с пробелами. Значение из команды имеет приоритет над обоими файлами свойств.
+Для разовой сборки можно передать `-PideaHome` вместо редактирования файла. В PowerShell заключите в кавычки **весь аргумент** с пробелами.
 
 ```powershell
 .\gradlew.bat buildPlugin "-PideaHome=C:/Program Files/JetBrains/IntelliJ IDEA 2025.3"
@@ -282,7 +286,7 @@ data:
 
 При первом запуске Gradle Wrapper скачает Gradle. Библиотеки проекта загружаются из Maven Central. Для компиляции модуля `idea-plugin` используются библиотеки и компилятор из выбранной IDEA. Добавлять репозиторий JetBrains не нужно.
 
-**Из самой IDEA** тоже можно собрать ZIP. Откройте корень проекта как Gradle-проект, задайте `ideaHome`, выберите JDK 21 в **Settings → Build Tools → Gradle → Gradle JVM** и запустите **Gradle → idea-plugin → Tasks → build → buildPlugin**.
+**Из самой IDEA** тоже можно собрать ZIP. Откройте корень проекта как Gradle-проект, укажите путь к IDEA, выберите JDK 21 в **Settings → Build Tools → Gradle → Gradle JVM** и запустите **Gradle → idea-plugin → Tasks → build → buildPlugin**.
 
 После `BUILD SUCCESSFUL` [установите архив](#установка-и-первый-запуск). Если в папке несколько ZIP, [сверьте окончание имени с версией IDEA](#какие-версии-idea-поддерживаются).
 
@@ -320,14 +324,13 @@ data:
 
 ### Gradle не видит IDEA
 
-В PowerShell выведите фактическое значение `ideaHome`, затем проверьте установку без сборки и запуска тестов.
+Проверьте, какую установку выбрал Gradle. Команда выводит путь и версию IDEA без сборки и запуска тестов.
 
 ```powershell
-.\gradlew.bat -q :idea-plugin:properties --property ideaHome
 .\gradlew.bat :idea-plugin:validateIdea
 ```
 
-- Если путь пуст, содержит кавычки или в нём пропали разделители каталогов, исправьте `ideaHome`. Проверьте также пользовательский файл `%USERPROFILE%\.gradle\gradle.properties`.
+- Если Gradle выбрал другую версию IDEA, проверьте `ideaHome` в пользовательском и проектном `gradle.properties`, затем переменную окружения `IDEA_PATH`. Все они имеют приоритет над `.env`.
 - Если путь выглядит правильно, проверьте версию IDEA и файлы внутри выбранного каталога. На Windows сборке нужны `product-info.json`, `jbr/bin/javac.exe` и библиотеки в `plugins/yaml/lib/`. Последний каталог относится к встроенному плагину **YAML** от JetBrains. Его классы нужны для компиляции подсветки вложенного YAML и шаблонов.
 
 ### Ошибка `release version 21 not supported`
