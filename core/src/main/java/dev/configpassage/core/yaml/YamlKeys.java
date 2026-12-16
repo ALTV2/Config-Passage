@@ -34,14 +34,10 @@ public final class YamlKeys {
     private YamlKeys unordered;
 
     /** Создаёт индекс типизированных значений с учётом порядка списков. */
-    public YamlKeys() {
-        this(false);
-    }
+    public YamlKeys() { this(false); }
 
     /** Задаёт способ учёта вложенных последовательностей в данном индексе. */
-    private YamlKeys(boolean ignoreListOrder) {
-        this.ignoreListOrder = ignoreListOrder;
-    }
+    private YamlKeys(boolean ignoreListOrder) { this.ignoreListOrder = ignoreListOrder; }
 
     /** Возвращает идентификатор содержимого при любой перестановке вложенных списков, сохраняя число повторов. */
     public int unorderedId(Node node) {

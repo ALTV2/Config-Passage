@@ -19,16 +19,13 @@ record ReviewStatus(boolean ready, String button, String message) {
 
         for (TargetPanel panel : panels) {
             if (!panel.error().isEmpty()) return pending(panel.getName() + " · " + panel.error());
-
             ComparedPair.Result result = panel.result();
-            if (result == null) {
-                calculating = true;
-            } else {
+            if (result == null) calculating = true;
+            else {
                 unresolved += result.preview().unresolved();
                 if (result.changed()) changed.add(panel.getName());
             }
         }
-
         if (calculating) return pending("Обновление предпросмотра…");
         if (unresolved > 0) return new ReviewStatus(!changed.isEmpty(), "Применить файл", "Осталось решений: " + unresolved);
         if (changed.isEmpty()) return new ReviewStatus(true, "Далее", "Нет изменений для записи");

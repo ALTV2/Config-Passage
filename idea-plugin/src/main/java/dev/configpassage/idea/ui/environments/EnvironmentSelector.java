@@ -67,9 +67,7 @@ final class EnvironmentSelector extends JPanel {
     }
 
     /** Возвращает последнее подтверждённое направление, исключая удалённые и переименованные контуры. */
-    private void restore() {
-        reload(settings.lastReference(), settings.lastTargets());
-    }
+    private void restore() { reload(settings.lastReference(), settings.lastTargets()); }
 
     /** Открывает полноразмерное окно выбранного режима. Просмотр не записывает изменения в файлы. */
     void start() {
@@ -85,14 +83,10 @@ final class EnvironmentSelector extends JPanel {
     }
 
     /** {@return поле эталона, в котором начинается клавиатурная навигация} */
-    JComponent focusTarget() {
-        return reference;
-    }
+    JComponent focusTarget() { return reference; }
 
     /** {@return имя эталона или null, если настройки контуров пока недействительны} */
-    private String source() {
-        return (String) reference.getSelectedItem();
-    }
+    private String source() { return (String) reference.getSelectedItem(); }
 
     /** Перестраивает выбор после сохранения настроек, оставляя отмеченными сохранившиеся контуры. */
     private void reload(String previous, List<String> selected) {
@@ -103,18 +97,23 @@ final class EnvironmentSelector extends JPanel {
 
         try {
             config = settings.parse(settings.yaml());
-            Map<String, Path> roots = config.environments();
-            reference.setModel(new DefaultComboBoxModel<>(roots.keySet().toArray(String[]::new)));
-            boolean sameSource = previous != null && roots.containsKey(previous);
-            if (sameSource) reference.setSelectedItem(previous);
-            roots.forEach((name, root) -> addTarget(name, root, sameSource && selected.contains(name)));
-            setErrorText(roots.size() < 2 ? "Добавьте ещё один контур в настройках проекта" : null);
+            showRoots(previous, selected);
         } catch (IllegalArgumentException ex) {
             config = null;
             setErrorText(ex.getMessage());
         }
         updateSelection();
         resizeTargets();
+    }
+
+    /** Восстанавливает отмеченные цели только для прежнего эталона, который остался в настройках. */
+    private void showRoots(String previous, List<String> selected) {
+        Map<String, Path> roots = config.environments();
+        reference.setModel(new DefaultComboBoxModel<>(roots.keySet().toArray(String[]::new)));
+        boolean sameSource = previous != null && roots.containsKey(previous);
+        if (sameSource) reference.setSelectedItem(previous);
+        roots.forEach((name, root) -> addTarget(name, root, sameSource && selected.contains(name)));
+        setErrorText(roots.size() < 2 ? "Добавьте ещё один контур в настройках проекта" : null);
     }
 
     /** Оставляет настройки доступными, даже когда из YAML нельзя прочитать ни одного контура. */
@@ -134,8 +133,7 @@ final class EnvironmentSelector extends JPanel {
     }
 
     /** Оставляет кнопку сразу под коротким списком и разрешает растянуть форму на всю ширину панели. */
-    @Override
-    public Dimension getMaximumSize() {
+    @Override public Dimension getMaximumSize() {
         return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
     }
 

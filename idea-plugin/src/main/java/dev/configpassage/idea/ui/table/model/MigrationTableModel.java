@@ -2,12 +2,17 @@ package dev.configpassage.idea.ui.table.model;
 
 import dev.configpassage.core.enums.Choice;
 import dev.configpassage.core.migration.MigrationPlan.Decision;
+import dev.configpassage.idea.migration.ComparedPair.Draft;
+import dev.configpassage.idea.migration.FileReview;
+import dev.configpassage.idea.migration.PreparedBatch;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import javax.swing.table.AbstractTableModel;
 
 /** Фильтр изменяет только видимые строки. Состав общей записи от поиска не зависит. */
@@ -27,9 +32,7 @@ public final class MigrationTableModel extends AbstractTableModel {
     public record Progress(int files, int total, int remaining, int automatic) {}
 
     /** {@return текущее состояние для нижней панели и проверки готовности к записи} */
-    public Progress progress() {
-        return new Progress(active.size(), total, remaining, automatic);
-    }
+    public Progress progress() { return new Progress(active.size(), total, remaining, automatic); }
 
     /** {@return первая ошибка чтения среди всех файлов или null, если доступны все контуры} */
     public ComparedFile firstError() { return firstError; }
@@ -37,8 +40,16 @@ public final class MigrationTableModel extends AbstractTableModel {
     /** {@return отсутствуют ли изменения, включая временно скрытые фильтрами} */
     public boolean isEmpty() { return active.isEmpty(); }
 
-    /** {@return все затронутые сравнением файлы для фоновой проверки пакета} */
-    public List<ComparedFile> activeFiles() { return active; }
+    /** Фиксирует решения всех контуров на EDT. Возвращённая задача читает только этот снимок. */
+    public Function<Runnable, PreparedBatch> snapshot(boolean reorder) {
+        Map<FileReview, Map<String, Draft>> batch = new LinkedHashMap<>();
+        for (ComparedFile file : active) {
+            Map<String, Draft> targets = new LinkedHashMap<>();
+            for (TargetDecisions target : file.targets()) targets.put(target.name(), target.snapshot());
+            batch.put(file.review(), targets);
+        }
+        return check -> PreparedBatch.prepare(batch, reorder, check);
+    }
 
     /** Закрепляет порядок столбцов в соответствии с выбором контуров при старте миграции. */
     public MigrationTableModel(String reference, List<String> targets, BiConsumer<DecisionCell, Decision> edited) {

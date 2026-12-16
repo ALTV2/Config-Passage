@@ -21,6 +21,7 @@ import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
 
 import static dev.configpassage.idea.ui.support.DialogControls.button;
+import static dev.configpassage.idea.ui.support.DialogControls.row;
 
 /** Редактирует имена и корни контуров в порядке, в котором они появятся при выборе целей. */
 final class EnvironmentTable extends JPanel {
@@ -53,11 +54,7 @@ final class EnvironmentTable extends JPanel {
             remove.setEnabled(selected);
         });
 
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 0));
-        buttons.add(button("Добавить", this::addRow));
-        buttons.add(choose);
-        buttons.add(remove);
-        return buttons;
+        return row(new FlowLayout(FlowLayout.LEADING, 4, 0), button("Добавить", this::addRow), choose, remove);
     }
 
     /** Заменяет строки при переходе из YAML и выделяет первый контур. */
@@ -83,9 +80,7 @@ final class EnvironmentTable extends JPanel {
     }
 
     /** {@return содержимое текстовой ячейки без изменения пробелов в пути} */
-    private String cell(int row, int column) {
-        return rows.getValueAt(row, column).toString();
-    }
+    private String cell(int row, int column) { return rows.getValueAt(row, column).toString(); }
 
     /** Переносит текст из активного редактора ячейки в модель таблицы. */
     private void finishEditing() {

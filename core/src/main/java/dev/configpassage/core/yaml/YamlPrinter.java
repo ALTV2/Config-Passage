@@ -7,10 +7,8 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
-import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 import org.snakeyaml.engine.v2.api.DumpSettings;
 import org.snakeyaml.engine.v2.api.lowlevel.Present;
 import org.snakeyaml.engine.v2.comments.CommentType;
@@ -42,9 +40,8 @@ final class YamlPrinter {
     private final boolean separateSections;
     private final Set<Node> forcedBlockStyle;
     private final TemplateOutput templates = new TemplateOutput();
-    private final LiteralBodies literals = new LiteralBodies();
+    private final YamlCorrections corrections = new YamlCorrections();
     private final List<Event> events = new ArrayList<>();
-    private final NavigableMap<Integer, CommentEvent> deferredComments = new TreeMap<>();
     private final Deque<Visit> visits = new ArrayDeque<>();
     private int nodeIndex = -1;
 
@@ -77,9 +74,7 @@ final class YamlPrinter {
     private String emit(Runnable check) {
         try {
             String yaml = new Present(SETTINGS).emitToString(events.iterator());
-            yaml = templates.restore(yaml);
-            yaml = YamlComments.restoreInline(yaml, deferredComments, check);
-            yaml = literals.restore(yaml, check);
+            yaml = corrections.restore(templates.restore(yaml), check);
             if (root.kind == Kind.LIST && isBlockCollection(root)) yaml = yaml.replaceAll("(?dm)^  ", "");
             if (lastNodeAtEof != null && lastNodeAtEof.isLiteralString() && lastNodeAtEof.value.endsWith("\n")) return yaml;
             return yaml.endsWith("\n") ? yaml.substring(0, yaml.length() - 1) : yaml;
@@ -88,7 +83,7 @@ final class YamlPrinter {
         }
     }
 
-    /** Выводит ведущие комментарии и открывает узел. У коллекции ставит детей в стек в обратном порядке. */
+    /** Печатает комментарии перед узлом и открывает коллекцию либо выводит скаляр вместе с пояснением. */
     private void open(Visit visit) {
         Node node = visit.node;
         nodeIndex++;
@@ -97,10 +92,12 @@ final class YamlPrinter {
         if (node.kind == Kind.SCALAR || !node.children.isEmpty()) events.addAll(node.before);
         if (isBlockCollection(node) && node.inline != null) events.add(YamlComments.withType(node.inline, CommentType.BLOCK));
         events.add(start(node, visit.mappingKey));
-        if (node.kind == Kind.SCALAR) {
-            inline(node, visit.fieldKey);
-            return;
-        }
+        if (node.kind == Kind.SCALAR) inline(node, visit.fieldKey);
+        else scheduleChildren(node);
+    }
+
+    /** Обратный порядок в стеке даёт прямой порядок вывода. Пустые строки допустимы только между разделами. */
+    private void scheduleChildren(Node node) {
         visits.push(new Visit(node, null, false, true, false));
 
         for (int i = node.children.size() - 1; i >= 0; i--) {
@@ -131,8 +128,8 @@ final class YamlPrinter {
     /** Откладывает строчный комментарий корня или явного ключа, который иначе пропустил бы эмиттер. */
     private void inline(Node node, Node key) {
         if (node.inline == null) return;
-        if (node == root || key != null && mayNeedExplicitKey(key)) {
-            deferredComments.put(node == root ? 0 : nodeIndex, node.inline);
+        if (node == root || node.blockScalar() || key != null && mayNeedExplicitKey(key)) {
+            corrections.comment(node == root ? 0 : nodeIndex, node.inline.getValue());
         } else events.add(node.inline);
     }
 
@@ -154,7 +151,7 @@ final class YamlPrinter {
         return switch (node.kind) {
             case MAP -> new MappingStartEvent(Optional.empty(), tag, true, flow);
             case LIST -> new SequenceStartEvent(Optional.empty(), tag, true, flow);
-            case SCALAR -> YamlScalars.write(mappingKey ? node : literals.prepare(node, nodeIndex), node == lastNodeAtEof, templates);
+            case SCALAR -> YamlScalars.write(mappingKey ? node : corrections.prepare(node, nodeIndex), node == lastNodeAtEof, templates);
         };
     }
 }

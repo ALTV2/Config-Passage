@@ -65,8 +65,7 @@ public final class LatestTask {
         }
 
         /** При чтении нового файла VFS должна передавать события в открытый модальный диалог. */
-        @Override
-        protected T doInBackground() {
+        @Override protected T doInBackground() {
             return ProgressManager.getInstance().runProcess(() -> compute.apply(this::checkCancelled), indicator);
         }
 
@@ -76,8 +75,7 @@ public final class LatestTask {
         }
 
         /** Доставляет результат в поток Swing только для последнего запроса ещё открытого проекта. */
-        @Override
-        protected void done() {
+        @Override protected void done() {
             if (this != active) return;
             active = null;
             if (isCancelled() || project.isDisposed()) return;

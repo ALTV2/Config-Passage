@@ -15,6 +15,11 @@ public final class YamlLayout implements EmbeddedDocument {
     public final YamlDocument doc;
     private final int replaceStart, replaceEnd;
 
+    /** Разбирает текст один раз. При ошибке сохраняет имя контура для сообщения пользователю. */
+    public YamlLayout(String location, String text, Runnable check) {
+        this(text, YamlDocument.parse(location, text, check));
+    }
+
     /**
      * Выбирает рабочий диапазон вокруг корня. Для отсутствующего корня границей вставки становится конец
      * файла с сохранением заголовочных комментариев.
@@ -34,9 +39,7 @@ public final class YamlLayout implements EmbeddedDocument {
     }
 
     /** {@return смещение начала строки, содержащей указанную позицию} */
-    private int lineStart(int position) {
-        return text.lastIndexOf('\n', position - 1) + 1;
-    }
+    private int lineStart(int position) { return text.lastIndexOf('\n', position - 1) + 1; }
 
     /**
      * {@return смещение ближайшего LF начиная с указанной позиции либо длина текста для последней строки}
@@ -89,9 +92,7 @@ public final class YamlLayout implements EmbeddedDocument {
     }
 
     /** {@return корень исходного YAML-документа} */
-    @Override public Node root() {
-        return doc.root;
-    }
+    @Override public Node root() { return doc.root; }
 
     /** Записывает корень вложенного YAML с отступами и интервалами собранных узлов. */
     @Override public String replaceRoot(Node root, Runnable check) {

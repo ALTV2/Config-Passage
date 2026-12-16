@@ -6,12 +6,11 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
+import static dev.configpassage.core.migration.MigrationFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Проверяет явные замены видимых ячеек независимо от обязательных добавлений. */
 class ExistingEditTest {
-    private static final Runnable CHECK = () -> {};
-
     /** Формирует решение пользователя без изменения остальных значений цели. */
     private static Decision custom(String yaml) {
         return new Decision(Choice.CUSTOM, yaml);
@@ -32,7 +31,7 @@ class ExistingEditTest {
         assertThrows(IllegalArgumentException.class,
                 () -> plain.preview(Map.of(), Map.of("$.port", custom("99")), true, CHECK));
         assertThrows(IllegalArgumentException.class,
-                () -> table.preview(Map.of(), Map.of("$.port", new Decision(Choice.REFERENCE)), true, CHECK));
+                () -> table.preview(Map.of(), Map.of("$.port", TAKE_REFERENCE), true, CHECK));
         assertEquals("port: 99\nprivate: 12\n",
                 table.preview(Map.of(), Map.of("$.port", custom("99")), true, CHECK).text());
         assertEquals(text, table.preview(Map.of(), true, CHECK).text());

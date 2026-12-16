@@ -21,14 +21,10 @@ final class ExistingValues {
     private final Map<String, ExistingValue> values = new HashMap<>();
 
     /** Индекс ограничен путями, которые появились хотя бы в одном из планов добавления. */
-    ExistingValues(Set<String> paths) {
-        requested = new TreeSet<>(paths);
-    }
+    ExistingValues(Set<String> paths) { requested = new TreeSet<>(paths); }
 
     /** Возвращает исходное значение по позиции в эталоне, даже если в цели список переставлен. */
-    ExistingValue get(String referencePath) {
-        return values.get(referencePath);
-    }
+    ExistingValue get(String referencePath) { return values.get(referencePath); }
 
     /** {@return краткие подписи исходных значений в координатах эталона} */
     Map<String, String> summaries() {
@@ -38,26 +34,19 @@ final class ExistingValues {
     /** Сохраняет только реальные значения. Контур с отсутствующей веткой не получает фиктивных полей. */
     void collect(ComparedNode node, Runnable check) {
         if (requested.isEmpty() || node.target == null || node.reference == null || node.isEmbeddedRoot()) return;
-        String path = pathOf(node);
-        if (requested.contains(path)) values.put(path, new ExistingValue(node, path, compact(node.target, check)));
+        String path = node.referencePath;
+        if (requested.contains(path)) values.put(path, new ExistingValue(node, compact(node.target, check)));
     }
 
     /** Раскрывает совпадающий литерал только ради видимых вложенных параметров, сохраняя исходную обёртку. */
     boolean needsContents(ComparedNode node) {
         return !requested.isEmpty() && node.target != null && node.target.isLiteralString()
                 && node.reference != null && node.reference.isLiteralString()
-                && node.reference.value.equals(node.target.value) && hasChildren(pathOf(node));
-    }
-
-    /** Дорогой пересчёт координат необходим только для путей, содержащих индексы списков. */
-    private static String pathOf(ComparedNode node) {
-        return node.path.indexOf('[') < 0 ? node.path : node.referencePath();
+                && node.reference.value.equals(node.target.value) && hasChildren(node.referencePath);
     }
 
     /** Проверяет границы сегментов, чтобы имя «api» не совпадало с началом имени «apiKey». */
-    private boolean hasChildren(String path) {
-        return hasPrefix(path + ".") || hasPrefix(path + "[");
-    }
+    private boolean hasChildren(String path) { return hasPrefix(path + ".") || hasPrefix(path + "["); }
 
     /** Первый путь не меньше префикса уже показывает, есть ли подходящие потомки. */
     private boolean hasPrefix(String prefix) {

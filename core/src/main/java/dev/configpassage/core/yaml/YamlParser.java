@@ -39,6 +39,7 @@ final class YamlParser {
     private int codePointIndex, utf16Offset;
     private boolean documentStarted;
     private Node root, previous;
+    private CommentEvent inline;
 
     /** Готовит преобразование координат исходного файла в индексы Java-строки. */
     YamlParser(String text) {
@@ -61,7 +62,7 @@ final class YamlParser {
         try {
             for (Event event : new Parse(SETTINGS).parseString(text)) {
                 checkCancelled.run();
-                accept(event);
+                if (!attachInline(event)) accept(event);
             }
         } catch (MarkedYamlEngineException ex) {
             throw syntaxError(ex);
@@ -89,14 +90,36 @@ final class YamlParser {
         }
     }
 
-    /** Привязывает строчное пояснение к предыдущему узлу, а блочное оставляет до выяснения его владельца. */
+    /**
+     * SnakeYAML отдаёт комментарий заголовка | или > раньше самого скаляра. У такого скаляра
+     * начало левее комментария. У корня между ними также бывает событие начала документа.
+     * @return обработано ли текущее событие вместе с отложенным комментарием
+     */
+    private boolean attachInline(Event event) {
+        if (inline == null || event instanceof DocumentStartEvent) return false;
+        boolean header = event instanceof ScalarEvent
+                && event.getStartMark().orElseThrow().getIndex() < inline.getStartMark().orElseThrow().getIndex();
+        if (header) addNode((ScalarEvent) event);
+        if (previous != null) previous.inline = inline;
+        inline = null;
+        return header;
+    }
+
+    /** Блочные пояснения ожидают следующий узел. Владелец строчного станет известен через одно событие. */
     private void addComment(CommentEvent comment) {
-        if (root == null || comment.getCommentType() == CommentType.BLANK_LINE) return;
-        String value = templates.read(comment.getValue(), offsetOf(comment.getStartMark().orElseThrow()));
+        if (comment.getCommentType() == CommentType.BLANK_LINE) return;
+        int start = offsetOf(comment.getStartMark().orElseThrow());
+        String value = templates.read(comment.getValue(), start);
         if (!value.equals(comment.getValue()))
             comment = new CommentEvent(comment.getCommentType(), value, comment.getStartMark(), comment.getEndMark());
-        if (comment.getCommentType() == CommentType.IN_LINE && previous != null) previous.inline = comment;
-        else pendingComments.add(comment);
+
+        if (comment.getCommentType() != CommentType.IN_LINE) {
+            if (root != null) pendingComments.add(comment);
+        } else if (root != null && previous == null) {
+            // После конца документа принимаем только комментарий на строке скаляра, не на строке маркера «...».
+            if (root.kind == Kind.SCALAR && !root.blockScalar() && start < YamlLayout.lineEnd(text, root.end))
+                root.inline = comment;
+        } else inline = comment;
     }
 
     /** Фиксирует детей и конец коллекции, проверяя дубликаты ключей после чтения всех пар. */
@@ -132,18 +155,18 @@ final class YamlParser {
     /** Добавляет к узлу оформление исходного файла, проверяет ключ и присоединяет узел к родителю. */
     private void addNode(NodeEvent event) {
         Mark start = event.getStartMark().orElseThrow();
-        Mark end = event.getEndMark().orElseThrow();
-        Node node = readNode(event, start);
-        node.start = offsetOf(start);
-        node.end = offsetOf(end);
+        int offset = offsetOf(start);
+        Node node = readNode(event, start, offset);
+        node.start = offset;
+        node.end = offsetOf(event.getEndMark().orElseThrow());
         node.column = start.getColumn();
         node.before = List.copyOf(pendingComments);
         pendingComments.clear();
         Node parent = parents.peek();
         node.spacing = YamlSpacing.read(text, node, parent);
-        if (parent != null && parent.flow) node.flowBreak = YamlSpacing.flowBreak(text, node.start);
         if (parent == null) root = node;
         else {
+            if (parent.flow) node.flowBreak = YamlSpacing.flowBreak(text, offset);
             if (parent.kind == Kind.MAP && parent.children.size() % 2 == 0) validateKey(node, start);
             parent.children.add(node);
         }
@@ -154,7 +177,7 @@ final class YamlParser {
     /** Возвращает скаляр с типом Core Schema либо пустую коллекцию для последующих детей.
      * Якоря, ссылки и явные теги отвергаются в позиции исходного события.
      */
-    private Node readNode(NodeEvent event, Mark start) {
+    private Node readNode(NodeEvent event, Mark start, int offset) {
         int line = start.getLine() + 1;
         int column = start.getColumn() + 1;
         if (event instanceof AliasEvent || event.getAnchor().isPresent())
@@ -163,7 +186,7 @@ final class YamlParser {
                 || event instanceof CollectionStartEvent collection && collection.getTag().isPresent())
             throw new Problem(line, column, "Явные теги YAML не поддерживаются");
         return switch (event) {
-            case ScalarEvent scalar -> YamlScalars.read(scalar, templates.scalar(scalar, offsetOf(start)), line);
+            case ScalarEvent scalar -> YamlScalars.read(scalar, templates.scalar(scalar, offset), line);
             case MappingStartEvent map -> collection(map, Kind.MAP, Tag.MAP, line);
             case SequenceStartEvent list -> collection(list, Kind.LIST, Tag.SEQ, line);
             default -> throw new IllegalStateException("Неизвестное событие узла YAML");

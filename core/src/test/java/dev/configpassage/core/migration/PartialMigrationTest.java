@@ -9,22 +9,19 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-import static dev.configpassage.core.enums.Choice.*;
+import static dev.configpassage.core.enums.Choice.CUSTOM;
+import static dev.configpassage.core.migration.MigrationFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Проверяет запись части решений и повторное сравнение без сохранённого состояния сессии. */
 class PartialMigrationTest {
-    private static final Runnable CHECK = () -> {};
-    private static final Decision TAKE = new Decision(REFERENCE);
-    private static final Decision REMOVE = new Decision(DELETE);
-
     /** Принимает часть полей, подтверждает одно удаление и возвращает нерешённые строки при повторном запуске. */
     @Test
     void repeatsOnlyOutstandingChangesAfterPartialWrite() {
         String reference = "clients: [http]\nconfig: {tls: true, port: 80}\n";
         String target = "clients: [old, http, local]\nremoved: [a, b]\n";
         MigrationPlan plan = new MigrationPlan(reference, target, "TODO", AdditionMode.KEYS, CHECK);
-        Map<String, Decision> choices = Map.of("$.config.port", new Decision(CUSTOM, "90"), "$.clients[0]", REMOVE);
+        Map<String, Decision> choices = Map.of("$.config.port", new Decision(CUSTOM, "90"), "$.clients[0]", DELETE_ITEM);
         Preview partial = plan.preview(choices, true, CHECK);
         assertEquals(2, partial.unresolved());
         assertTrue(partial.text().contains("[http, local]"));
@@ -35,7 +32,7 @@ class PartialMigrationTest {
 
         MigrationPlan next = new MigrationPlan(reference, partial.text(), CHECK);
         assertEquals(List.of("$.clients[1]", "$.config.tls"), next.changes().stream().map(Change::path).toList());
-        Preview done = next.preview(Map.of("$.clients[1]", REMOVE, "$.config.tls", TAKE), true, CHECK);
+        Preview done = next.preview(Map.of("$.clients[1]", DELETE_ITEM, "$.config.tls", TAKE_REFERENCE), true, CHECK);
         assertEquals(0, done.unresolved());
         MigrationPlan again = new MigrationPlan(reference, done.text(), CHECK);
         assertFalse(again.needsMigration(true));
@@ -53,12 +50,12 @@ class PartialMigrationTest {
         assertTrue(plan.changes().get(1).displayPath().contains("id=\"local\""));
         assertEquals("null", plan.changes().getFirst().valueText());
         for (boolean reorder : List.of(true, false)) {
-            Preview partial = plan.preview(Map.of("$[0]", REMOVE, "$[2]", REMOVE, "$[1]", new Decision(KEEP)), reorder, CHECK);
+            Preview partial = plan.preview(Map.of("$[0]", DELETE_ITEM, "$[2]", DELETE_ITEM, "$[1]", KEEP_ITEM), reorder, CHECK);
             assertEquals(1, partial.unresolved());
             assertEquals("[{id: local, hosts: [a, b]}, plain]", partial.text());
             assertEquals(2, new MigrationPlan("[]", partial.text(), CHECK).changes().size());
         }
-        assertThrows(IllegalArgumentException.class, () -> plan.preview(Map.of("$[1]", TAKE), true, CHECK));
+        assertThrows(IllegalArgumentException.class, () -> plan.preview(Map.of("$[1]", TAKE_REFERENCE), true, CHECK));
     }
 
     /** Ручной пропуск и сохранение элемента закрывают вопросы только до следующего сравнения. */
@@ -68,7 +65,7 @@ class PartialMigrationTest {
         String target = "p: [[reserve, obsolete]]\n";
         MigrationPlan plan = new MigrationPlan(ref, target, CHECK);
         String path = "$.p[0][1]";
-        Map<String, Decision> choices = Map.of(path, new Decision(KEEP), "$.new", new Decision(SKIP));
+        Map<String, Decision> choices = Map.of(path, KEEP_ITEM, "$.new", SKIP_ADDITION);
         Preview selected = plan.preview(choices, true, CHECK);
         assertEquals(target, selected.text());
         assertEquals(0, selected.unresolved());
@@ -76,9 +73,9 @@ class PartialMigrationTest {
         ChangeDiff diff = plan.previewChange(path, null, true, CHECK);
         assertTrue(diff.before().contains("obsolete"));
         assertFalse(diff.after().contains("obsolete"));
-        assertEquals(diff.before(), plan.previewChange(path, new Decision(KEEP), true, CHECK).after());
-        assertEquals("p: [[reserve]]\n", plan.preview(Map.of(path, REMOVE), true, CHECK).text());
-        assertThrows(IllegalArgumentException.class, () -> plan.preview(Map.of("$.new", REMOVE), true, CHECK));
+        assertEquals(diff.before(), plan.previewChange(path, KEEP_ITEM, true, CHECK).after());
+        assertEquals("p: [[reserve]]\n", plan.preview(Map.of(path, DELETE_ITEM), true, CHECK).text());
+        assertThrows(IllegalArgumentException.class, () -> plan.preview(Map.of("$.new", DELETE_ITEM), true, CHECK));
     }
 
     /** Вложенный YAML и конфиг JavaScript проходят те же проверки, что и внешний список. */
@@ -90,7 +87,7 @@ class PartialMigrationTest {
             MigrationPlan plan = new MigrationPlan(ref, target, CHECK);
             assertEquals(List.of("$.config.hosts[1]"), plan.changes().stream().map(Change::path).toList());
             assertEquals(target, plan.preview(Map.of(), true, CHECK).text());
-            String written = plan.preview(Map.of("$.config.hosts[1]", REMOVE), true, CHECK).text();
+            String written = plan.preview(Map.of("$.config.hosts[1]", DELETE_ITEM), true, CHECK).text();
             assertFalse(new MigrationPlan(ref, written, CHECK).needsMigration(true), written);
         }
     }
@@ -101,8 +98,8 @@ class PartialMigrationTest {
         String source = "# config\napi: {host: dev, tls: true}\n";
         MigrationPlan keys = new MigrationPlan(source, null, "TODO", AdditionMode.KEYS, CHECK);
         assertTrue(keys.preview(Map.of(), true, CHECK).skipped());
-        assertTrue(keys.preview(Map.of("$.api.tls", new Decision(SKIP)), true, CHECK).skipped());
-        Preview part = keys.preview(Map.of("$.api.host", TAKE), true, CHECK);
+        assertTrue(keys.preview(Map.of("$.api.tls", SKIP_ADDITION), true, CHECK).skipped());
+        Preview part = keys.preview(Map.of("$.api.host", TAKE_REFERENCE), true, CHECK);
         assertFalse(part.skipped());
         assertEquals(1, part.unresolved());
         assertEquals("# config\napi: {host: dev}\n", part.text());

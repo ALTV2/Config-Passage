@@ -3,6 +3,7 @@ package dev.configpassage.idea.ui.table.model;
 import dev.configpassage.core.migration.ExistingValue;
 import dev.configpassage.core.migration.MigrationPlan.Change;
 import dev.configpassage.core.migration.MigrationPlan.Decision;
+import dev.configpassage.idea.ui.decisions.ChoiceText;
 import java.util.Map;
 
 /**
@@ -16,9 +17,7 @@ import java.util.Map;
 public record DecisionCell(TargetDecisions target, Change change, ExistingValue existing, String readOnly,
                            DecisionCell owner) {
     /** {@return фактический источник значения, включая подтверждённую замену родительской ветки} */
-    public DecisionCell governing() {
-        return owner == null ? this : owner;
-    }
+    public DecisionCell governing() { return owner == null ? this : owner; }
 
     /** {@return адрес решения по родительской строке или null, если переход не нужен} */
     public String ownerKey() {
@@ -33,14 +32,10 @@ public record DecisionCell(TargetDecisions target, Change change, ExistingValue 
     }
 
     /** Переопределённая ветка определяет результат для всех вложенных строк только в своём контуре. */
-    boolean coversChildren() {
-        return change != null || existing != null && decision() != null;
-    }
+    boolean coversChildren() { return change != null || existing != null && decision() != null; }
 
     /** {@return предлагает ли эта ячейка подтвердить удаление элемента целевого списка} */
-    public boolean removal() {
-        return change != null && change.removal();
-    }
+    public boolean removal() { return change != null && change.removal(); }
 
     /** {@return нужно ли явное решение, чтобы подготовить эту цель к записи} */
     public boolean pending() {
@@ -71,14 +66,7 @@ public record DecisionCell(TargetDecisions target, Change change, ExistingValue 
         if (chosen == null && owner != null) return "Нужен выбор";
         if (chosen == null && removal()) return "Удалить из списка?";
         if (chosen == null) return target.plan().inheritsReference() ? "Копия эталона" : "Новое значение";
-        return switch (chosen.choice()) {
-            case REFERENCE -> "Из эталона";
-            case CUSTOM -> "Своё значение";
-            case PLACEHOLDER -> "Заглушка";
-            case SKIP -> "Не добавлять";
-            case KEEP -> "Оставить";
-            case DELETE -> "Будет удалено";
-        };
+        return ChoiceText.of(chosen.choice()).caption();
     }
 
     /** {@return подходит ли значение для однострочного редактирования непосредственно в таблице} */
@@ -89,9 +77,7 @@ public record DecisionCell(TargetDecisions target, Change change, ExistingValue 
     }
 
     /** Начинает редактирование с эталона или с прошлого ручного ввода по этому пути. */
-    public String initialText() {
-        return change.initialText(decision());
-    }
+    public String initialText() { return change.initialText(decision()); }
 
     /** При сбросе новой копии восстанавливает наследование, у обычного поля возвращает статус ожидания. */
     void choose(Decision decision) {

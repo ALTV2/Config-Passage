@@ -7,10 +7,8 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Point;
 import java.awt.Rectangle;
-import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.util.function.BooleanSupplier;
-import javax.swing.AbstractAction;
 import javax.swing.JButton;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
@@ -18,6 +16,8 @@ import javax.swing.JPopupMenu;
 import javax.swing.KeyStroke;
 import javax.swing.MenuElement;
 import javax.swing.MenuSelectionManager;
+
+import static dev.configpassage.idea.ui.support.DialogControls.keyAction;
 
 /** Отдельная стрелка открывает меню общих решений сбоку от основной кнопки. */
 final class SharedChoiceButton extends JPanel {
@@ -41,20 +41,9 @@ final class SharedChoiceButton extends JPanel {
         menu.add(shared);
         add(local);
         add(arrow, BorderLayout.LINE_END);
-        bindShortcut();
-    }
-
-    /** Alt+↓ открывает то же меню, пока фокус на одной из двух частей кнопки. */
-    private void bindShortcut() {
         getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(
                 KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, KeyEvent.ALT_DOWN_MASK), "shared");
-        getActionMap().put("shared", new AbstractAction() {
-            /** Открывает то же меню с клавиатуры. */
-            @Override
-            public void actionPerformed(ActionEvent event) {
-                showOptions();
-            }
-        });
+        getActionMap().put("shared", keyAction(this::showOptions));
     }
 
     /** Выравнивает меню по верхнему краю кнопки. У левой границы экрана использует свободную сторону. */

@@ -30,14 +30,8 @@ public final class EnvironmentSetupDialog extends DialogWrapper {
     }
 
     /** {@return выбор эталона и целей из настроек проекта} */
-    @Override
-    protected JComponent createCenterPanel() {
-        return selector;
-    }
+    @Override protected JComponent createCenterPanel() { return selector; }
 
     /** {@return поле эталона для навигации с клавиатуры} */
-    @Override
-    public JComponent getPreferredFocusedComponent() {
-        return selector.focusTarget();
-    }
+    @Override public JComponent getPreferredFocusedComponent() { return selector.focusTarget(); }
 }

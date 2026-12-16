@@ -56,37 +56,25 @@ public final class EnvironmentSettings implements PersistentStateComponent<Envir
     }
 
     /** {@return состояние, которое IDEA запишет при сохранении настроек проекта} */
-    @Override
-    public @NotNull Data getState() {
-        return data;
-    }
+    @Override public @NotNull Data getState() { return data; }
 
     /** Загружает ранее сохранённый YAML при открытии проекта. */
-    @Override
-    public void loadState(@NotNull Data saved) {
+    @Override public void loadState(@NotNull Data saved) {
         data = saved;
         changes.firePropertyChange("settings", null, null);
     }
 
     /** {@return сохранённый текст для редактора настроек} */
-    public String yaml() {
-        return data.yaml;
-    }
+    public String yaml() { return data.yaml; }
 
     /** {@return выбран ли табличный режим для этого проекта. По умолчанию открывается общая таблица} */
-    public boolean tableMode() {
-        return workspace.getBoolean(TABLE_MODE, DEFAULT_TABLE_MODE);
-    }
+    public boolean tableMode() { return workspace.getBoolean(TABLE_MODE, DEFAULT_TABLE_MODE); }
 
     /** {@return нужно ли выводить отдельные строки для новых ключей. Для старых проектов включено по умолчанию} */
-    public boolean splitNewKeys() {
-        return workspace.getBoolean(SPLIT_KEYS, true);
-    }
+    public boolean splitNewKeys() { return workspace.getBoolean(SPLIT_KEYS, true); }
 
     /** {@return эталон последнего подтверждённого запуска в рабочем пространстве пользователя} */
-    public String lastReference() {
-        return workspace.getValue(SOURCE);
-    }
+    public String lastReference() { return workspace.getValue(SOURCE); }
 
     /** {@return цели последнего подтверждённого запуска или пустой список для нового проекта} */
     public List<String> lastTargets() {

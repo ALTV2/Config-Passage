@@ -33,9 +33,7 @@ final class TargetTabs extends JTabbedPane {
     }
 
     /** {@return содержимое одной вкладки для навигации и обновления заголовка} */
-    private TargetPanel panelAt(int index) {
-        return (TargetPanel) getComponentAt(index);
-    }
+    private TargetPanel panelAt(int index) { return (TargetPanel) getComponentAt(index); }
 
     /** Выбирает вкладку по сохранённому имени после создания всех панелей. */
     void select(String name) {
@@ -74,8 +72,7 @@ final class TargetTabs extends JTabbedPane {
     }
 
     /** При прокрутке IDEA запоминает ширину активной вкладки. Пересчитывает её после изменения подписи. */
-    @Override
-    public void doLayout() {
+    @Override public void doLayout() {
         if (getTabLayoutPolicy() == SCROLL_TAB_LAYOUT && getLayout() instanceof BasicTabbedPaneUI.TabbedPaneLayout layout) {
             layout.calculateLayoutInfo();
         }
@@ -83,8 +80,7 @@ final class TargetTabs extends JTabbedPane {
     }
 
     /** После стандартной отрисовки добавляет рамки в видимой части полосы вкладок. */
-    @Override
-    protected void paintChildren(Graphics graphics) {
+    @Override protected void paintChildren(Graphics graphics) {
         super.paintChildren(graphics);
         Graphics2D overlay = (Graphics2D) graphics.create();
         try {

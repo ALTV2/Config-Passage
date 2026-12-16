@@ -2,6 +2,7 @@ package dev.configpassage.core.migration;
 
 import dev.configpassage.core.enums.Kind;
 import dev.configpassage.core.migration.MigrationPlan.Change;
+import dev.configpassage.core.migration.MigrationPlan.Fragment;
 import dev.configpassage.core.migration.matching.IdentityFields;
 import dev.configpassage.core.yaml.YamlDocument.Node;
 import dev.configpassage.core.yaml.YamlKeys;
@@ -16,20 +17,18 @@ final class ChangeDetails {
 
     /** Печатает новое поле или элемент списка. В многострочном литерале показывает исходный текст значения. */
     Change describe(ComparedNode node, Runnable check) {
-        if (node.isRemoval()) {
-            String current = YamlLayout.fragment(node.target, check);
-            return new Change(node.path, node.referencePath(), displayPath(node, current), null, current, false);
-        }
-        String reference = YamlLayout.fragment(node.reference, check);
-        MigrationPlan.Fragment fragment = fragment(node, node.reference, check);
-        return new Change(node.path, node.referencePath(), displayPath(node, reference), reference, fragment.text(), fragment.literal());
+        check.run();
+        String text = YamlLayout.fragment(node.isRemoval() ? node.target : node.reference, check);
+        String label = displayPath(node, text);
+        if (node.isRemoval()) return new Change(node.path, node.referencePath, label, null, text, false);
+        Fragment fragment = fragment(node, node.reference, check);
+        return new Change(node.path, node.referencePath, label, text, fragment.text(), fragment.literal());
     }
 
     /** Печатает выбранное значение в контексте поля или элемента того же списка, что и эталон. */
-    static MigrationPlan.Fragment fragment(ComparedNode node, Node value, Runnable check) {
-        if (value.isLiteralString()) return new MigrationPlan.Fragment(value.value, true);
-        Node parent = node.isEmbeddedRoot() || node.parent == null ? null : node.parent.reference;
-        return new MigrationPlan.Fragment(YamlLayout.snippet(parent, value, node.referenceIndex, check), false);
+    static Fragment fragment(ComparedNode node, Node value, Runnable check) {
+        if (value.isLiteralString()) return new Fragment(value.value, true);
+        return new Fragment(YamlLayout.snippet(node.container(), value, node.referenceIndex, check), false);
     }
 
     /** Добавляет подписи после индексов изнутри наружу, поэтому экранированные ключи и вложенные списки однозначны. */

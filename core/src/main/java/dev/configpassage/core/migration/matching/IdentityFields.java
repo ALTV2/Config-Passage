@@ -17,62 +17,68 @@ public final class IdentityFields {
     /** Одинаковый номер родителя обозначает один и тот же путь ключей в обоих документах. */
     record Field(int parentPath, String name) {
         /** {@return приоритет пути. Поля самого объекта старше вложенных, на одном уровне первыми идут id и uuid} */
-        int priority() {
-            return (parentPath == 0 ? 0 : 2) + (identifier() ? 0 : 1);
-        }
+        int priority() { return (parentPath == 0 ? 0 : 2) + (identifier() ? 0 : 1); }
 
         /** {@return служит ли поле явным идентификатором объекта} */
-        boolean identifier() {
-            return name.equals("id") || name.equals("uuid");
-        }
+        boolean identifier() { return name.equals("id") || name.equals("uuid"); }
     }
 
     /** Идентификаторы значений поля или пары method и path. Для простого поля pathId равен −1. */
     record Signal(Field field, int valueId, int pathId) {}
 
-    /** Отображение и его путь для обхода вложений без рекурсии по Java-стеку. */
+    /** Отображение вместе с номером его пути для обхода без рекурсии. */
     private record Mapping(int path, Node node) {}
 
+    private final Map<Field, Integer> paths = new HashMap<>();
+    private final YamlKeys keys;
+    private final Runnable check;
+
+    /** Общая нумерация путей нужна только в пределах двух сравниваемых списков. */
+    IdentityFields(YamlKeys keys, Runnable check) {
+        this.keys = keys;
+        this.check = check;
+    }
+
     /** Собирает признаки из отображений. Вложенный список образует собственную область идентичности. */
-    static Map<Field, Signal> collect(Node root, Map<Field, Integer> paths, YamlKeys keys, Runnable check) {
+    Map<Field, Signal> collect(Node root) {
         if (root.kind != Kind.MAP) return Map.of();
         Map<Field, Signal> result = new HashMap<>();
         Deque<Mapping> pending = new ArrayDeque<>(List.of(new Mapping(0, root)));
 
-        while (!pending.isEmpty()) {
-            check.run();
-            Mapping current = pending.pop();
-            Map<String, YamlKeys.Entry> entries = YamlKeys.entries(current.node);
-            for (YamlKeys.Entry entry : entries.values()) {
-                check.run();
-                Field field = new Field(current.path, entry.key().value);
-                Node value = entry.value();
-                if (value.kind == Kind.MAP) {
-                    int path = paths.computeIfAbsent(field, k -> paths.size() + 1);
-                    pending.push(new Mapping(path, value));
-                } else if (NAMES.contains(field.name) && usable(value)) {
-                    result.put(field, new Signal(field, keys.id(value), -1));
-                }
-            }
-            addRoute(result, new Field(current.path, "method+path"), entries, keys);
-        }
-
+        while (!pending.isEmpty()) scan(pending.pop(), result, pending);
         return result;
     }
 
-    /** Сохраняет маршрут только при наличии скалярного метода и пути. */
-    private static void addRoute(Map<Field, Signal> result, Field route, Map<String, YamlKeys.Entry> fields, YamlKeys keys) {
-        YamlKeys.Entry method = fields.get("method");
-        YamlKeys.Entry path = fields.get("path");
-        if (method != null && path != null && usable(method.value()) && usable(path.value()))
-            result.put(route, new Signal(route, keys.id(method.value()), keys.id(path.value())));
+    /**
+     * За один проход по парам ключей и значений находит простые признаки и маршрут method + path.
+     * Ключи уже проверены парсером. Строить ещё одну карту всех полей для каждого объекта не нужно.
+     */
+    private void scan(Mapping object, Map<Field, Signal> result, Deque<Mapping> pending) {
+        List<Node> children = object.node.children();
+        Node method = null, path = null;
+        for (int i = 0; i < children.size(); i += 2) {
+            check.run();
+            String name = children.get(i).value;
+            Node value = children.get(i + 1);
+            if (value.kind == Kind.MAP) {
+                int child = paths.computeIfAbsent(new Field(object.path, name), ignored -> paths.size() + 1);
+                pending.push(new Mapping(child, value));
+            } else if (usable(value)) {
+                if (name.equals("method")) method = value;
+                else if (name.equals("path")) path = value;
+                else if (NAMES.contains(name)) add(result, new Field(object.path, name), value, null);
+            }
+        }
+        if (method != null && path != null) add(result, new Field(object.path, "method+path"), method, path);
+    }
+
+    /** У составного признака учитывает обе части с их YAML-типами. */
+    private void add(Map<Field, Signal> result, Field field, Node value, Node path) {
+        result.put(field, new Signal(field, keys.id(value), path == null ? -1 : keys.id(path)));
     }
 
     /** {@return можно ли использовать значение поля для идентификации или подписи объекта} */
     public static boolean usable(Node node) {
         return node.kind == Kind.SCALAR && !node.value.isBlank() && !Tag.NULL.getValue().equals(node.tag);
     }
-
-    /** Служебные методы работают с узлами переданного документа. */
-    private IdentityFields() {}
 }

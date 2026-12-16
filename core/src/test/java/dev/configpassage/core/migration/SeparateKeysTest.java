@@ -9,13 +9,12 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
-import static dev.configpassage.core.enums.Choice.*;
+import static dev.configpassage.core.enums.Choice.CUSTOM;
+import static dev.configpassage.core.migration.MigrationFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Проверяет выбор по ключам от построения строк до сборки документа для каждого контура. */
 class SeparateKeysTest {
-    private static final Runnable CHECK = () -> {};
-    private static final Decision ACCEPT = new Decision(REFERENCE);
     private static final String CONFIG = """
             service:
               auth:
@@ -41,12 +40,12 @@ class SeparateKeysTest {
         MigrationPlan plan = keys(CONFIG, "{}\n");
         assertEquals(List.of("$.service.auth.user", "$.service.auth.port", "$.service.hosts", "$.service.extra"), rows(plan));
         assertEquals("{}\n", plan.preview(Map.of(), false, CHECK).text());
-        Preview partial = plan.preview(Map.of("$.service.auth.user", ACCEPT), false, CHECK);
+        Preview partial = plan.preview(Map.of("$.service.auth.user", TAKE_REFERENCE), false, CHECK);
         assertEquals(3, partial.unresolved());
         assertTrue(partial.text().contains("user: {{ .sdfds }}"), partial.text());
         assertFalse(partial.text().contains("hosts"));
-        Preview complete = plan.preview(Map.of("$.service.auth.user", ACCEPT, "$.service.auth.port", new Decision(CUSTOM, "9000"),
-                "$.service.hosts", ACCEPT, "$.service.extra", new Decision(PLACEHOLDER)), true, CHECK);
+        Preview complete = plan.preview(Map.of("$.service.auth.user", TAKE_REFERENCE, "$.service.auth.port", new Decision(CUSTOM, "9000"),
+                "$.service.hosts", TAKE_REFERENCE, "$.service.extra", USE_PLACEHOLDER), true, CHECK);
         assertEquals(0, complete.unresolved());
         assertTrue(complete.text().contains("port: 9000"), complete.text());
         assertTrue(complete.text().contains("hosts: [{name: api}, {name: worker}]"), complete.text());
@@ -73,8 +72,8 @@ class SeparateKeysTest {
         String port = "$.data[\"config.yaml\"].server.port";
         MigrationPlan plan = keys(reference, "data: {}\n");
         assertEquals(List.of(host, port), rows(plan));
-        assertEquals(reference, plan.preview(Map.of(host, ACCEPT, port, ACCEPT), true, CHECK).text());
-        String result = plan.preview(Map.of(host, ACCEPT, port, new Decision(CUSTOM, "9090")), true, CHECK).text();
+        assertEquals(reference, plan.preview(Map.of(host, TAKE_REFERENCE, port, TAKE_REFERENCE), true, CHECK).text());
+        String result = plan.preview(Map.of(host, TAKE_REFERENCE, port, new Decision(CUSTOM, "9090")), true, CHECK).text();
         assertEquals(reference.replace("80", "9090"), result);
         MigrationPlan other = keys(reference, reference).forTable(Set.of(host, port), CHECK);
         assertEquals("80", other.existing(port).summary());

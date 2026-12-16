@@ -5,13 +5,12 @@ import dev.configpassage.core.yaml.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 
-import static dev.configpassage.core.enums.Choice.*;
+import static dev.configpassage.core.enums.Choice.CUSTOM;
+import static dev.configpassage.core.migration.MigrationFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Проверяет ручные решения для добавлений и автоматическое сохранение или удаление остальных значений. */
 class MigrationPlanTest {
-    private static final Runnable CHECK = () -> {};
-
     /** Сравнивает типы, значения и порядок всех узлов независимо от оформления. */
     private static void assertYaml(String expected, String actual) {
         assertTrue(YamlTree.same(YamlDocument.parse(expected, CHECK).root,
@@ -28,8 +27,8 @@ class MigrationPlanTest {
 
         assertEquals(1, preview.unresolved());
         assertYaml("keep: 2", preview.text());
-        Map<String, Decision> decisions = Map.of("$.extra", new Decision(REFERENCE),
-                "$.keep", new Decision(REFERENCE), "$.local", new Decision(REFERENCE));
+        Map<String, Decision> decisions = Map.of("$.extra", TAKE_REFERENCE,
+                "$.keep", TAKE_REFERENCE, "$.local", TAKE_REFERENCE);
         Preview ordered = plan.preview(decisions, true, CHECK);
 
         assertEquals(0, ordered.unresolved());
@@ -61,8 +60,8 @@ class MigrationPlanTest {
 
         assertEquals(3, plan.changes().size());
         assertTrue(plan.changes().stream().allMatch(Change::removal));
-        Map<String, Decision> deletions = Map.of("$.items[0]", new Decision(DELETE),
-                "$.items[1]", new Decision(DELETE), "$.items[2]", new Decision(DELETE));
+        Map<String, Decision> deletions = Map.of("$.items[0]", DELETE_ITEM,
+                "$.items[1]", DELETE_ITEM, "$.items[2]", DELETE_ITEM);
         for (boolean reorder : List.of(true, false)) {
             Preview preview = plan.preview(deletions, reorder, CHECK);
             assertEquals(0, preview.unresolved());
@@ -92,7 +91,7 @@ class MigrationPlanTest {
         String path = "$.data[\"config.yaml\"].server.tls";
 
         assertEquals(reference.replace("# База данных", "\n# База данных").replace("data:\n", "\ndata:\n"),
-                plan.preview(Map.of(path, new Decision(REFERENCE)), false, CHECK).text());
+                plan.preview(Map.of(path, TAKE_REFERENCE), false, CHECK).text());
     }
 
     /** Разделитель не добавляет перевод строки к литералу с сохраняемым окончанием. */
@@ -103,7 +102,7 @@ class MigrationPlanTest {
         MigrationPlan plan = new MigrationPlan(reference, target, CHECK);
 
         assertEquals(reference.replace("mode:", "\nmode:"),
-                plan.preview(Map.of("$.mode", new Decision(REFERENCE)), false, CHECK).text());
+                plan.preview(Map.of("$.mode", TAKE_REFERENCE), false, CHECK).text());
     }
 
     /** Иное значение, YAML-тип или вид узла по существующему пути сохраняют исходный текст цели целиком. */
@@ -115,7 +114,7 @@ class MigrationPlanTest {
         assertTrue(plan.changes().isEmpty());
 
         for (boolean reorder : List.of(true, false)) {
-            assertEquals(target, plan.preview(Map.of("$.f", new Decision(REFERENCE)), reorder, CHECK).text());
+            assertEquals(target, plan.preview(Map.of("$.f", TAKE_REFERENCE), reorder, CHECK).text());
         }
     }
 
@@ -124,7 +123,7 @@ class MigrationPlanTest {
     void placeholderAddsOneStringAtEachMissingPath() {
         String reference = "features: {cache: true}\nports: [80, 443]\noptional: null\n";
         MigrationPlan plan = new MigrationPlan(reference, "ports: [80]", CHECK);
-        Decision stub = new Decision(PLACEHOLDER);
+        Decision stub = USE_PLACEHOLDER;
         Map<String, Decision> decisions = Map.of("$.features", stub, "$.ports[+1]", stub, "$.optional", stub);
         Preview preview = plan.preview(decisions, true, CHECK);
 
@@ -147,7 +146,7 @@ class MigrationPlanTest {
             assertEquals(List.of("$.items[+1]"), plan.changes().stream().map(Change::path).toList());
 
             for (boolean reorder : List.of(true, false)) {
-                Preview result = plan.preview(Map.of("$.items[+1]", new Decision(PLACEHOLDER)), reorder, CHECK);
+                Preview result = plan.preview(Map.of("$.items[+1]", USE_PLACEHOLDER), reorder, CHECK);
                 String order = reorder ? "{name: first}, '%s', {name: last}" : "{name: first}, {name: last}, '%s'";
                 assertYaml("items: [" + order.formatted(marker) + "]", result.text());
                 assertEquals(0, result.unresolved());
@@ -163,7 +162,7 @@ class MigrationPlanTest {
     @Test
     void preservesPlaceholderTypeInNewFile() {
         MigrationPlan copy = MigrationPlan.editableCopy("flag: true", "false", CHECK);
-        assertYaml("flag: 'false'", copy.preview(Map.of("$.flag", new Decision(PLACEHOLDER)), true, CHECK).text());
+        assertYaml("flag: 'false'", copy.preview(Map.of("$.flag", USE_PLACEHOLDER), true, CHECK).text());
     }
 
     /** Ручной ввод допускает произвольные вложения и явный null. Ошибка указывает путь новой ветки. */
@@ -188,10 +187,10 @@ class MigrationPlanTest {
         MigrationPlan nested = new MigrationPlan("p: [[x, b, c]]", "p: [[a, b]]", CHECK);
 
         assertEquals(List.of("$.p[0][+2]"), nested.changes().stream().map(Change::path).toList());
-        assertYaml("p: [[a, b, c]]", nested.preview(Map.of("$.p[0][+2]", new Decision(REFERENCE)), true, CHECK).text());
+        assertYaml("p: [[a, b, c]]", nested.preview(Map.of("$.p[0][+2]", TAKE_REFERENCE), true, CHECK).text());
 
         MigrationPlan ordered = new MigrationPlan("p: [two, one, new]", "p: [one, local, two]", CHECK);
-        Map<String, Decision> values = Map.of("$.p[+2]", new Decision(REFERENCE), "$.p[1]", new Decision(DELETE));
+        Map<String, Decision> values = Map.of("$.p[+2]", TAKE_REFERENCE, "$.p[1]", DELETE_ITEM);
         assertYaml("p: [two, one, new]", ordered.preview(values, true, CHECK).text());
         assertYaml("p: [one, two, new]", ordered.preview(values, false, CHECK).text());
     }
@@ -203,7 +202,7 @@ class MigrationPlanTest {
                 "[{name: db}, {name: api, port: 80, legacy: false}]", CHECK);
         assertEquals(List.of("$[1].tls"), plan.changes().stream().map(Change::path).toList());
         assertYaml("[{name: api, port: 80, tls: null}, {name: db}]",
-                plan.preview(Map.of("$[1].tls", new Decision(REFERENCE)), true, CHECK).text());
+                plan.preview(Map.of("$[1].tls", TAKE_REFERENCE), true, CHECK).text());
     }
 
     /** Пустой документ, YAML-null и строковое значение «null» обрабатываются раздельно и на уровне корня. */
@@ -212,7 +211,7 @@ class MigrationPlanTest {
         MigrationPlan add = new MigrationPlan("null", "# header", CHECK);
 
         assertEquals(List.of("$"), add.changes().stream().map(Change::path).toList());
-        assertEquals("# header\nnull", add.preview(Map.of("$", new Decision(REFERENCE)), false, CHECK).text());
+        assertEquals("# header\nnull", add.preview(Map.of("$", TAKE_REFERENCE), false, CHECK).text());
         MigrationPlan remove = new MigrationPlan("# empty", "# header\n--- null\n... # end\n", CHECK);
 
         assertTrue(remove.changes().isEmpty());
@@ -232,11 +231,11 @@ class MigrationPlanTest {
         for (String field : List.of("a: ...", "a: --- abc", "a: |+\n  text\n\n", "a:")) {
             MigrationPlan plan = new MigrationPlan(field, "{}", CHECK);
             String fragment = plan.changes().getFirst().reference();
-            Preview copied = plan.preview(Map.of("$.a", new Decision(REFERENCE)), true, CHECK);
+            Preview copied = plan.preview(Map.of("$.a", TAKE_REFERENCE), true, CHECK);
             assertYaml(copied.text(), plan.preview(Map.of("$.a", new Decision(CUSTOM, fragment)), true, CHECK).text());
         }
         MigrationPlan root = new MigrationPlan("---", "", CHECK);
-        assertYaml("null", root.preview(Map.of("$", new Decision(REFERENCE)), false, CHECK).text());
+        assertYaml("null", root.preview(Map.of("$", TAKE_REFERENCE), false, CHECK).text());
     }
 
     /** Кавычки в пути сохраняют различие между ключом с точкой, вложенным полем и буквальным индексом. */

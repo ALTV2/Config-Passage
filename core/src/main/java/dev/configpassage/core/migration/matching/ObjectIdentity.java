@@ -22,11 +22,11 @@ final class ObjectIdentity {
     private final Map<Integer, Node> unidentifiedMaps = new LinkedHashMap<>();
 
     /** Индексирует вхождения, сохраняя повторы как неоднозначный индекс −1. */
-    private ObjectIdentity(List<Node> nodes, Map<Field, Integer> paths, YamlKeys keys, Runnable check) {
+    private ObjectIdentity(List<Node> nodes, IdentityFields fields, Runnable check) {
         for (int i = 0; i < nodes.size(); i++) {
             check.run();
             Node node = nodes.get(i);
-            Map<Field, Signal> signals = IdentityFields.collect(node, paths, keys, check);
+            Map<Field, Signal> signals = fields.collect(node);
             signalsByItem.add(signals);
             for (Signal signal : signals.values()) ownerIndices.merge(signal, i, (a, b) -> -1);
             if (node.kind == Kind.MAP && signals.isEmpty()) unidentifiedMaps.put(i, node);
@@ -69,10 +69,10 @@ final class ObjectIdentity {
 
     /** Связывает взаимно однозначные пары и возвращает проверку отсутствия признаков у обоих элементов. */
     static BiPredicate<Integer, Integer> match(List<Node> reference, List<Node> target, YamlKeys keys,
-                                                SequenceAlignment pairs, Runnable check) {
-        Map<Field, Integer> paths = new HashMap<>();
-        ObjectIdentity left = new ObjectIdentity(reference, paths, keys, check);
-        ObjectIdentity right = new ObjectIdentity(target, paths, keys, check);
+                                                MatchedItems pairs, Runnable check) {
+        IdentityFields fields = new IdentityFields(keys, check);
+        ObjectIdentity left = new ObjectIdentity(reference, fields, check);
+        ObjectIdentity right = new ObjectIdentity(target, fields, check);
         Candidate[] reverseCandidates = new Candidate[target.size()];
 
         for (int i = 0; i < reference.size(); i++) {

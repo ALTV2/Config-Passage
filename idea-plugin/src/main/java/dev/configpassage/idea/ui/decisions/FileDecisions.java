@@ -13,13 +13,12 @@ public final class FileDecisions {
     private final List<DecisionPanel> targets = new ArrayList<>();
 
     /** Добавляет вкладку на время просмотра текущего файла. */
-    void add(DecisionPanel target) {
-        targets.add(target);
-    }
+    void add(DecisionPanel target) { targets.add(target); }
 
     /** Проверяет, ждёт ли хотя бы одна вкладка решения по выделенному параметру. */
     boolean hasUnresolved(Change source) {
-        return source != null && !source.removal() && targets.stream().anyMatch(target -> target.unresolved(source.referencePath()) != null);
+        return source != null && !source.removal()
+                && targets.stream().anyMatch(target -> target.unresolved(source.referencePath()) != null);
     }
 
     /** Передаёт подтверждённое значение только вкладкам, на которых этот узел всё ещё не заполнен. */

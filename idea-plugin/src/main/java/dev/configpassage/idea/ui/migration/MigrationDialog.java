@@ -4,10 +4,12 @@ import com.intellij.openapi.Disposable;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.openapi.util.Disposer;
+import dev.configpassage.core.enums.AdditionMode;
 import dev.configpassage.core.environment.EnvironmentConfig;
 import dev.configpassage.idea.migration.ComparedPair;
 import dev.configpassage.idea.migration.FileReview;
-import dev.configpassage.idea.migration.MigrationQueue;
+import dev.configpassage.idea.migration.MigrationSession;
+import dev.configpassage.idea.migration.PreparedBatch;
 import dev.configpassage.idea.ui.decisions.FileDecisions;
 import dev.configpassage.idea.ui.support.DialogControls;
 import dev.configpassage.idea.ui.support.LatestTask;
@@ -26,9 +28,7 @@ public final class MigrationDialog extends DialogWrapper {
     private record FileDraft(String active, Map<String, TargetPanel.Draft> choices) {}
 
     private final Project project;
-    private final EnvironmentConfig config;
-    private final String reference;
-    private final List<String> targets;
+    private final MigrationSession session;
     private final LatestTask loader;
     private final MigrationView view;
     private final Map<String, FileDraft> drafts = new HashMap<>();
@@ -48,9 +48,7 @@ public final class MigrationDialog extends DialogWrapper {
     public MigrationDialog(Project project, EnvironmentConfig config, String reference, List<String> targets) {
         super(project);
         this.project = project;
-        this.config = config;
-        this.reference = reference;
-        this.targets = List.copyOf(targets);
+        session = new MigrationSession(config, reference, targets, AdditionMode.BLOCKS);
         loader = new LatestTask(project, getDisposable());
 
         setTitle("Config Propagation · миграция");
@@ -67,16 +65,10 @@ public final class MigrationDialog extends DialogWrapper {
     }
 
     /** {@return рабочая область с очередью файлов, вкладками контуров и предпросмотром} */
-    @Override
-    protected JComponent createCenterPanel() {
-        return view;
-    }
+    @Override protected JComponent createCenterPanel() { return view; }
 
     /** {@return ключ, по которому IDEA восстанавливает размер и положение окна} */
-    @Override
-    protected String getDimensionServiceKey() {
-        return "ConfigPassage.Migration";
-    }
+    @Override protected String getDimensionServiceKey() { return "ConfigPassage.Migration"; }
 
     /** Сохраняет текущий выбор и пересчитывает очередь в фоне с учётом флажка порядка. */
     private void scan() {
@@ -90,12 +82,12 @@ public final class MigrationDialog extends DialogWrapper {
         view.reorder.setEnabled(false);
         view.message("Проверка YAML-файлов…", true);
         boolean ordered = view.reorder.isSelected();
-        loader.start(check -> MigrationQueue.scan(config, reference, targets, ordered, check),
+        loader.start(check -> session.queue(ordered, check),
                 queue -> showQueue(queue, previous), this::failed);
     }
 
     /** Открывает предыдущий или первый оставшийся файл. Пустую очередь заменяет сообщением о результате проверки. */
-    private void showQueue(MigrationQueue queue, String previous) {
+    private void showQueue(MigrationSession.Queue queue, String previous) {
         completed.removeAll(queue.paths());
         view.files.replace(queue.paths(), previous);
         view.progress(completed.size(), queue.paths().size());
@@ -131,7 +123,7 @@ public final class MigrationDialog extends DialogWrapper {
         view.message("Чтение · " + path, true);
         boolean ordered = view.reorder.isSelected();
         loader.start(check -> {
-            FileReview loaded = FileReview.read(config, path, reference, targets, check);
+            FileReview loaded = new FileReview(session, path, check);
             return loaded.needsMigration(ordered) ? loaded : null;
         }, loaded -> {
             if (loaded == null) scan();
@@ -154,7 +146,7 @@ public final class MigrationDialog extends DialogWrapper {
     private void display(FileReview loaded) {
         fileLifetime = Disposer.newDisposable();
         Disposer.register(getDisposable(), fileLifetime);
-        FileDecisions group = targets.size() > 1 ? new FileDecisions() : null;
+        FileDecisions group = session.targets().size() > 1 ? new FileDecisions() : null;
         loaded.pairs().forEach((name, pair) -> view.tabs.addTarget(name,
                 new TargetPanel(project, fileLifetime, pair, view.reorder::isSelected, this::updateStatus, group)));
 
@@ -174,7 +166,7 @@ public final class MigrationDialog extends DialogWrapper {
         return loaded.pairs().entrySet().stream()
                 .filter(entry -> !entry.getValue().plan().changes().isEmpty())
                 .map(Map.Entry::getKey)
-                .findFirst().orElse(targets.getFirst());
+                .findFirst().orElse(session.targets().getFirst());
     }
 
     /** Обновляет подписи вкладок, доступность общей записи и переход к следующему нерешённому контуру. */
@@ -209,45 +201,34 @@ public final class MigrationDialog extends DialogWrapper {
     }
 
     /** Записывает актуальные результаты всех вкладок одной командой Undo. При ошибке путь остаётся в очереди. */
-    @Override
-    protected void doOKAction() {
+    @Override protected void doOKAction() {
         if (!isOKActionEnabled() || review == null) return;
 
         Map<String, ComparedPair.Result> results = new LinkedHashMap<>();
         for (TargetPanel panel : view.tabs.panels()) results.put(panel.getName(), panel.result());
 
+        PreparedBatch batch = PreparedBatch.single(review, results);
+        boolean partial = batch.pending() > 0;
         try {
-            Map<FileReview, Map<String, ComparedPair.Result>> batch = Map.of(review, results);
-            if (FileReview.pending(batch) > 0) {
-                applyPartial(batch, results);
-                return;
-            }
-            review.apply(project, results);
+            if (!partial) batch.apply(project, 0);
+            else if (!ApplyChangesDialog.apply(project, batch)) return;
         } catch (RuntimeException error) {
             review = null;
             failed(error);
             return;
         }
-        advance();
+        advance(partial);
     }
 
-    /** После подтверждения перечитывает только текущий файл. Черновики остальных файлов остаются в очереди. */
-    private void applyPartial(Map<FileReview, Map<String, ComparedPair.Result>> batch,
-                              Map<String, ComparedPair.Result> results) {
-        List<String> operations = results.entrySet().stream().filter(entry -> entry.getValue().changed())
-                .map(entry -> entry.getKey() + " / " + current).toList();
-        if (!ApplyChangesDialog.apply(project, batch, operations)) return;
+    /** После частичной записи перечитывает текущий файл, после полной переходит к следующему. */
+    private void advance(boolean partial) {
         drafts.remove(current);
+        if (!partial) completed.add(current);
         current = null;
-        selectFile();
-    }
-
-    /** Удаляет завершённый путь и его черновик; затем открывает соседний файл или итоговый экран. */
-    private void advance() {
-        completed.add(current);
-        drafts.remove(current);
-        current = null;
-
+        if (partial) {
+            selectFile();
+            return;
+        }
         view.files.advance();
         view.progress(completed.size(), view.files.getItemCount());
         if (view.files.getItemCount() == 0) {

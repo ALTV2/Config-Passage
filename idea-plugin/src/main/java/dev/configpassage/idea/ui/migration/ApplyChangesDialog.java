@@ -3,11 +3,9 @@ package dev.configpassage.idea.ui.migration;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.util.ui.JBUI;
-import dev.configpassage.idea.migration.ComparedPair.Result;
-import dev.configpassage.idea.migration.FileReview;
+import dev.configpassage.idea.migration.PreparedBatch;
 import java.awt.BorderLayout;
 import java.util.List;
-import java.util.Map;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -22,10 +20,10 @@ public final class ApplyChangesDialog extends DialogWrapper {
     private final int pending;
 
     /** Показывает тот же снимок, который будет записан. При отмене ни файлы, ни черновики не меняются. */
-    public static boolean apply(Project project, Map<FileReview, Map<String, Result>> batch, List<String> operations) {
-        int pending = FileReview.pending(batch);
-        if (!new ApplyChangesDialog(project, operations, pending).showAndGet()) return false;
-        FileReview.applyAll(project, batch, pending);
+    public static boolean apply(Project project, PreparedBatch batch) {
+        int pending = batch.pending();
+        if (!new ApplyChangesDialog(project, batch.operations(), pending).showAndGet()) return false;
+        batch.apply(project, pending);
         return true;
     }
 

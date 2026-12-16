@@ -46,14 +46,10 @@ public final class YamlDocument {
         }
 
         /** {@return дети коллекции в исходном порядке или пустой список у скаляра} */
-        public List<Node> children() {
-            return children;
-        }
+        public List<Node> children() { return children; }
 
         /** {@return использует ли исходный скаляр блочный стиль YAML, литеральный или свёрнутый} */
-        boolean blockScalar() {
-            return style == ScalarStyle.LITERAL || style == ScalarStyle.FOLDED;
-        }
+        boolean blockScalar() { return style == ScalarStyle.LITERAL || style == ScalarStyle.FOLDED; }
 
         /** {@return записана ли строка литеральным блоком YAML с индикатором |} */
         public boolean isLiteralString() {
@@ -180,9 +176,7 @@ public final class YamlDocument {
         }
 
         /** {@return ошибка с названием файла или путём ручного значения и координатами причины} */
-        public IllegalArgumentException at(String location) {
-            return new LocatedProblem(location, this);
-        }
+        public IllegalArgumentException at(String location) { return new LocatedProblem(location, this); }
     }
 
     /** Ошибка конкретного документа. Имя и координаты можно показать отдельно, не разбирая текст сообщения. */
@@ -202,9 +196,7 @@ public final class YamlDocument {
     public final Node root;
 
     /** Сохраняет корень разобранного файла вместе с оформлением. */
-    YamlDocument(Node root) {
-        this.root = root;
-    }
+    YamlDocument(Node root) { this.root = root; }
 
     /**
      * Разбирает один YAML-документ со строковыми ключами и проверяет его структуру.

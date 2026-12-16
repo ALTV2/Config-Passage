@@ -27,19 +27,16 @@ final class EnvironmentPaths {
         Path relative = relativeToRoot(root, relativePath);
         Path file = root.resolve(relative);
         Path current = root;
-
-        for (Path part : relative) {
-            current = current.resolve(part);
-            BasicFileAttributes attrs;
-            try {
-                attrs = Files.readAttributes(current, BasicFileAttributes.class, NOFOLLOW_LINKS);
-            } catch (NoSuchFileException missing) {
-                return file;
+        try {
+            for (Path part : relative) {
+                current = current.resolve(part);
+                BasicFileAttributes attrs = Files.readAttributes(current, BasicFileAttributes.class, NOFOLLOW_LINKS);
+                if (current.equals(file) ? !attrs.isRegularFile() : !attrs.isDirectory())
+                    throw new IllegalArgumentException("Недопустимый тип файла или ссылка: " + current);
             }
-            if (current.equals(file) ? !attrs.isRegularFile() : !attrs.isDirectory())
-                throw new IllegalArgumentException("Недопустимый тип файла или ссылка: " + current);
+        } catch (NoSuchFileException missing) {
+            return file;
         }
-
         requireSingleLink(file);
         return file;
     }

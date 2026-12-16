@@ -8,12 +8,12 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-import static dev.configpassage.core.enums.Choice.*;
+import static dev.configpassage.core.enums.Choice.CUSTOM;
+import static dev.configpassage.core.migration.MigrationFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Проверяет структурные изменения внутри литералов и сохранение локальных значений. */
 class EmbeddedYamlTest {
-    private static final Runnable CHECK = () -> {};
     private static final String CONFIG = "$.data[\"config.yaml\"]";
     private static final String EMPTY_DATA = "apiVersion: v1\nkind: ConfigMap\ndata: {}\n";
 
@@ -58,7 +58,7 @@ class EmbeddedYamlTest {
 
         assertTrue(change.displayPath().contains("api"));
         assertEquals(target, plan.preview(Map.of(), false, CHECK).text());
-        MigrationPlan.Preview preview = plan.preview(Map.of(change.path(), new Decision(PLACEHOLDER)), true, CHECK);
+        MigrationPlan.Preview preview = plan.preview(Map.of(change.path(), USE_PLACEHOLDER), true, CHECK);
         List<YamlDocument.Node> items = YamlDocument.parse(value(preview.text(), "config.yaml"), CHECK).root.children();
         Map<String, YamlKeys.Entry> api = YamlKeys.entries(items.getFirst());
 
@@ -74,7 +74,7 @@ class EmbeddedYamlTest {
             String ref = config("values.YML", "|", "port: 8080\nextra: 42");
             String target = config("values.YML", marker, "port: 8181" + tail);
             MigrationPlan plan = new MigrationPlan(ref, target, CHECK);
-            Map<String, Decision> decision = Map.of("$.data[\"values.YML\"].extra", new Decision(REFERENCE));
+            Map<String, Decision> decision = Map.of("$.data[\"values.YML\"].extra", TAKE_REFERENCE);
             String expected = value(target, "values.YML").replace("8181", "8181\nextra: 42");
             assertEquals(expected, value(plan.preview(decision, false, CHECK).text(), "values.YML"), marker);
         }
@@ -125,7 +125,7 @@ class EmbeddedYamlTest {
         String path = "$[0].nested.secure";
 
         assertEquals(List.of(path), plan.changes().stream().map(Change::path).toList());
-        String applied = plan.preview(Map.of(path, new Decision(REFERENCE)), false, CHECK).text();
+        String applied = plan.preview(Map.of(path, TAKE_REFERENCE), false, CHECK).text();
         String items = YamlDocument.parse(applied, CHECK).root.value;
         String item = YamlDocument.parse(items, CHECK).root.children().getFirst().value;
 
@@ -140,7 +140,7 @@ class EmbeddedYamlTest {
         MigrationPlan plan = new MigrationPlan(ref, target, CHECK);
 
         assertEquals(List.of("$[1] (name=\"api\").tls"), plan.changes().stream().map(Change::displayPath).toList());
-        MigrationPlan.Preview applied = plan.preview(Map.of("$[1].tls", new Decision(REFERENCE)), true, CHECK);
+        MigrationPlan.Preview applied = plan.preview(Map.of("$[1].tls", TAKE_REFERENCE), true, CHECK);
         List<YamlDocument.Node> clients = YamlDocument.parse(applied.text(), CHECK).root.children();
 
         assertEquals(List.of("name: api\nport: 88\ntls: true\n", "name: jobs\nport: 99\n"),
@@ -170,7 +170,7 @@ class EmbeddedYamlTest {
             assertEquals(1, plan.changes().size());
             assertTrue(change.literalText());
             assertEquals(file.getValue(), change.referenceSnippet());
-            String copied = plan.preview(Map.of(change.path(), new Decision(REFERENCE)), true, CHECK).text();
+            String copied = plan.preview(Map.of(change.path(), TAKE_REFERENCE), true, CHECK).text();
             assertEquals(file.getValue(), value(copied, file.getKey()));
             MigrationPlan refresh = new MigrationPlan(config(file.getKey(), "|-", "other contents"), copied, CHECK);
             assertEquals(copied, refresh.preview(Map.of(), true, CHECK).text());
@@ -208,6 +208,6 @@ class EmbeddedYamlTest {
         MigrationPlan added = new MigrationPlan(ref, EMPTY_DATA, CHECK);
 
         assertEquals(List.of(CONFIG), added.changes().stream().map(Change::path).toList());
-        assertEquals("a: 1\n", value(added.preview(Map.of(CONFIG, new Decision(REFERENCE)), false, CHECK).text(), "config.yaml"));
+        assertEquals("a: 1\n", value(added.preview(Map.of(CONFIG, TAKE_REFERENCE), false, CHECK).text(), "config.yaml"));
     }
 }

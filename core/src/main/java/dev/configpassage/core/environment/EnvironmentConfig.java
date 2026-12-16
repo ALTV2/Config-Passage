@@ -3,10 +3,10 @@ package dev.configpassage.core.environment;
 import dev.configpassage.core.enums.ArrayRemoval;
 import dev.configpassage.core.enums.Choice;
 import dev.configpassage.core.enums.Kind;
-import dev.configpassage.core.yaml.YamlDocument;
 import dev.configpassage.core.yaml.YamlDocument.Node;
-import dev.configpassage.core.yaml.YamlKeys;
+import dev.configpassage.core.yaml.YamlDocument;
 import dev.configpassage.core.yaml.YamlKeys.Entry;
+import dev.configpassage.core.yaml.YamlKeys;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -83,9 +83,7 @@ public final class EnvironmentConfig {
     }
 
     /** {@return настройки в исходной записи для заполнения формы без потери относительных путей} */
-    public Fields fields() {
-        return fields;
-    }
+    public Fields fields() { return fields; }
 
     /**
      * Читает настройки без обращения к диску. Относительные пути разрешаются при разборе,
@@ -97,13 +95,8 @@ public final class EnvironmentConfig {
      * @throws IllegalArgumentException при ошибке YAML, неизвестном разделе или пересечении корней
      */
     public static EnvironmentConfig parse(String yaml, Path projectRoot) {
-        Map<String, Entry> settings;
-        try {
-            settings = YamlKeys.entries(YamlDocument.parse(yaml, () -> {}).root);
-        } catch (YamlDocument.Problem error) {
-            throw error.at("Настройки контуров");
-        }
-
+        Node root = YamlDocument.parse("Настройки контуров", yaml, () -> {}).root;
+        Map<String, Entry> settings = YamlKeys.entries(root);
         for (String key : settings.keySet()) {
             if (!SECTIONS.contains(key))
                 throw new IllegalArgumentException("Неизвестный раздел настроек: " + key);
@@ -160,14 +153,10 @@ public final class EnvironmentConfig {
     }
 
     /** {@return текст строковой заглушки для всех целей этого проекта} */
-    public String placeholder() {
-        return fields.placeholder();
-    }
+    public String placeholder() { return fields.placeholder(); }
 
     /** {@return корневые пути всех настроенных контуров} */
-    public Map<String, Path> environments() {
-        return environments;
-    }
+    public Map<String, Path> environments() { return environments; }
 
     /** {@return исключён ли файл или каталог с указанным относительным путём} */
     boolean excludes(String relativePath) {

@@ -99,8 +99,7 @@ public final class DecisionPanel extends JPanel {
     private void listenForRepeatClick() {
         list.addMouseListener(new MouseAdapter() {
             /** Двойной щелчок принимает эталон только для ещё не решённой строки текущего контура. */
-            @Override
-            public void mouseClicked(MouseEvent event) {
+            @Override public void mouseClicked(MouseEvent event) {
                 int index = list.getSelectedIndex();
                 if (index < 0 || !SwingUtilities.isLeftMouseButton(event)) return;
                 if (!list.getCellBounds(index, index).contains(event.getPoint())) return;
@@ -145,9 +144,7 @@ public final class DecisionPanel extends JPanel {
     }
 
     /** По полям новой копии показываются также значения, унаследованные из эталона. */
-    private boolean filtering() {
-        return onlyUnresolved.isVisible() && onlyUnresolved.isSelected();
-    }
+    private boolean filtering() { return onlyUnresolved.isVisible() && onlyUnresolved.isSelected(); }
 
     /** После обновления модели выбирает ближайшую доступную строку и один раз уведомляет окно. */
     private void updateRows(Runnable update, int preferredIndex) {
@@ -167,14 +164,10 @@ public final class DecisionPanel extends JPanel {
     }
 
     /** Возвращает управление стрелками списку после явного перехода от файла к параметру. */
-    public void focusSelection() {
-        list.requestFocusInWindow();
-    }
+    public void focusSelection() { list.requestFocusInWindow(); }
 
     /** {@return выбранное различие или null, когда показанный список пуст} */
-    public Change selected() {
-        return list.getSelectedValue();
-    }
+    public Change selected() { return list.getSelectedValue(); }
 
     /** {@return независимый снимок выбранных решений для фоновой задачи} */
     public Map<String, Decision> decisions() {
@@ -199,12 +192,8 @@ public final class DecisionPanel extends JPanel {
     }
 
     /** {@return выбранное значение строки или {@code null}, пока пользователь не принял решение} */
-    public Decision decision(Change change) {
-        return decisions.get(change.path());
-    }
+    public Decision decision(Change change) { return decisions.get(change.path()); }
 
     /** {@return задано ли для строки явное решение} */
-    public boolean decided(Change change) {
-        return decision(change) != null;
-    }
+    public boolean decided(Change change) { return decision(change) != null; }
 }

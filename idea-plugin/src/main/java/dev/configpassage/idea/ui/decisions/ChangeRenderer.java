@@ -10,14 +10,12 @@ import javax.swing.JList;
 
 /** Показывает путь параметра и выбранное решение в стандартном оформлении списка IDEA. */
 final class ChangeRenderer extends DefaultListCellRenderer {
-    private final Map<Choice, String> labels;
+    private final String placeholder;
     private final Map<String, Decision> decisions;
 
     /** Читает решения при перерисовке, сохраняя стандартные шрифт и цвета списка IDEA. */
     ChangeRenderer(Map<String, Decision> decisions, String placeholder) {
-        labels = Map.of(Choice.REFERENCE, "из эталона", Choice.PLACEHOLDER, placeholder,
-                Choice.CUSTOM, "своё", Choice.SKIP, "пропущено",
-                Choice.KEEP, "оставить", Choice.DELETE, "удалить");
+        this.placeholder = placeholder;
         this.decisions = decisions;
         putClientProperty("html.disable", Boolean.TRUE);
     }
@@ -29,10 +27,15 @@ final class ChangeRenderer extends DefaultListCellRenderer {
         Change change = (Change) value;
         Decision decision = decisions.get(change.path());
         String reason = change.removal() ? "  ·  нет в эталоне" : "";
-        String label = change.displayPath() + (decision == null ? reason : "  ·  " + labels.get(decision.choice()));
+        String label = change.displayPath() + (decision == null ? reason : "  ·  " + status(decision.choice()));
         super.getListCellRendererComponent(list, label, index, selected, focus);
         setToolTipText((change.removal() ? "Только в цели · " : "Только в эталоне · ") + label);
         getAccessibleContext().setAccessibleName(getToolTipText());
         return this;
+    }
+
+    /** В списке файлов для заглушки показывается её фактический текст из настроек проекта. */
+    private String status(Choice choice) {
+        return choice == Choice.PLACEHOLDER ? placeholder : ChoiceText.of(choice).status();
     }
 }

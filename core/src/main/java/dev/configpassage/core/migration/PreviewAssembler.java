@@ -18,7 +18,6 @@ import java.util.Set;
  * не делят между собой промежуточные значения, счётчик решений и фрагменты ручного ввода.
  */
 final class PreviewAssembler {
-    private final Map<ComparedNode, Node> values = new IdentityHashMap<>();
     private final Map<String, Fragment> fragments = new HashMap<>();
     private final boolean reorder;
     private final String placeholder;
@@ -46,29 +45,39 @@ final class PreviewAssembler {
         return replacements;
     }
 
-    /** Явная замена ветки имеет приоритет над автоматической сборкой её дочерних полей. */
-    void assemble(ComparedNode node, Node replacement, boolean copy) {
-        values.put(node, replacement == null ? node.assemble(values, reorder, copy, check) : place(node.reference, replacement));
+    /**
+     * Собирает документ снизу вверх. При замене видимой ветки её дочерние решения не участвуют
+     * в расчёте. Тот же обход выравнивает введённый вручную фрагмент без повторной сериализации.
+     */
+    private Node assemble(PlanIndex plan, Map<String, Decision> decisions, Map<String, Node> replacements) {
+        Map<ComparedNode, Node> values = new IdentityHashMap<>();
+        boolean copy = plan.inheritsReference();
+        for (ComparedNode node : plan.activeNodes(replacements.keySet(), check)) {
+            check.run();
+            Node replacement = replacements.get(node.path);
+            if (plan.decision(node.path) == node) values.put(node, chosen(node, decisions.get(node.path), copy));
+            else if (replacement != null) values.put(node, place(node.reference, replacement));
+            else values.put(node, node.assemble(values, reorder, copy, check));
+        }
+        return values.get(plan.root());
     }
 
     /**
      * Без решения сохраняет элемент цели и не добавляет новый узел. В режиме копии все поля
      * изначально взяты из эталона. Отсутствие узла отличается от значения YAML null.
      */
-    void addDecision(ComparedNode node, Decision decision, boolean copy) {
+    private Node chosen(ComparedNode node, Decision decision, boolean copy) {
         if (decision == null) {
             if (!copy) unresolved++;
-            if (copy || node.isRemoval()) values.put(node, copy ? node.reference : node.target);
-            return;
+            return copy ? node.reference : node.target;
         }
 
         Node value = resolve(node, decision, placeholder, check);
-        if (value == null) return;
         if (decision.choice() == Choice.CUSTOM || decision.choice() == Choice.PLACEHOLDER) {
             value = place(node.reference, value);
             fragments.put(node.path, ChangeDetails.fragment(node, value, check));
         }
-        values.put(node, value);
+        return value;
     }
 
     /**
@@ -87,12 +96,7 @@ final class PreviewAssembler {
         if (!layout.changes().isEmpty() || layout.hasAutomaticChanges(false) || !layout.hasAutomaticChanges(true))
             return value;
 
-        Map<ComparedNode, Node> aligned = new IdentityHashMap<>();
-        for (ComparedNode entry : layout.activeNodes(Set.of(), check)) {
-            check.run();
-            aligned.put(entry, entry.assemble(aligned, true, false, check));
-        }
-        return aligned.get(root);
+        return assemble(layout, Map.of(), Map.of());
     }
 
     /** Проверяет тип решения и исключает элемент из списка только по явной команде удаления. */
@@ -117,9 +121,9 @@ final class PreviewAssembler {
     }
 
     /** Возвращает текст с оформлением цели и неизменяемые фрагменты для списка решений. */
-    Preview finish(ComparedNode root, YamlLayout target) {
-        Node value = values.get(root);
-        boolean skipped = value == null && root.reference != null;
+    Preview preview(PlanIndex plan, YamlLayout target, Map<String, Decision> decisions, Map<String, Node> replacements) {
+        Node value = assemble(plan, decisions, replacements);
+        boolean skipped = value == null && plan.root().reference != null;
         // У пропущенной копии нет даже заголовка. Комментарии прежнего пустого файла остаются на месте.
         String text = skipped && target.root() != null ? "" : target.replaceRoot(value, check, !reorder);
         return new Preview(text, unresolved, Map.copyOf(fragments), skipped);

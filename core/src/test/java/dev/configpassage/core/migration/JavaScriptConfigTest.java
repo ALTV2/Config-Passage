@@ -9,12 +9,12 @@ import java.util.Map;
 import java.util.concurrent.CancellationException;
 import org.junit.jupiter.api.Test;
 
-import static dev.configpassage.core.enums.Choice.*;
+import static dev.configpassage.core.enums.Choice.CUSTOM;
+import static dev.configpassage.core.migration.MigrationFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Проверяет перенос JavaScript внутри настоящих YAML-литералов без выполнения кода. */
 class JavaScriptConfigTest {
-    private static final Runnable CHECK = () -> {};
     private static final String CONFIG = "$.data[\"config.js\"]";
 
     /** Помещает весь скрипт в единственный литерал. */
@@ -43,7 +43,7 @@ class JavaScriptConfigTest {
         assertFalse(diff.after().contains("param"));
         assertTrue(diff.after().contains("window.config = config; // end"));
 
-        String result = plan.preview(Map.of(path, new Decision(REFERENCE)), true, CHECK).text();
+        String result = plan.preview(Map.of(path, TAKE_REFERENCE), true, CHECK).text();
         String body = script(result);
         assertTrue(body.startsWith("// QA\nconst config = {") && body.endsWith(";\nwindow.config = config; // end\n"), body);
         assertTrue(body.contains("param: '11'") && body.contains("dev: false") && body.contains("retry: 3"), body);
@@ -59,8 +59,8 @@ class JavaScriptConfigTest {
         MigrationPlan plan = new MigrationPlan(reference, target, "QA \"mock\"\n\\path", CHECK);
         Map<String, Decision> decisions = Map.of(
                 CONFIG + ".api", new Decision(CUSTOM, "host: 'test'\nports: [80, 443, null, false]"),
-                CONFIG + ".marker", new Decision(PLACEHOLDER),
-                CONFIG + "[\"foo.bar\"]", new Decision(REFERENCE));
+                CONFIG + ".marker", USE_PLACEHOLDER,
+                CONFIG + "[\"foo.bar\"]", TAKE_REFERENCE);
         MigrationPlan.Preview preview = plan.preview(decisions, true, CHECK);
         String body = script(preview.text());
         assertEquals(0, preview.unresolved());
@@ -79,7 +79,7 @@ class JavaScriptConfigTest {
         Change change = plan.changes().getFirst();
         assertEquals(CONFIG + "[1].tls", change.path());
         assertEquals(CONFIG + "[0].tls", change.referencePath());
-        String result = plan.preview(Map.of(change.path(), new Decision(REFERENCE)), true, CHECK).text();
+        String result = plan.preview(Map.of(change.path(), TAKE_REFERENCE), true, CHECK).text();
         String body = script(result);
         assertTrue(body.contains("port:10") && body.indexOf("port:10") < body.indexOf("port:20") && body.contains("tls: true"), body);
         assertFalse(new MigrationPlan(reference, result, CHECK).needsMigration(true));
@@ -129,8 +129,8 @@ class JavaScriptConfigTest {
         String reference = yaml("const cfg = {b:2, a:1, 'rate²':-0.0, count:1.0}; window.config = cfg");
         String target = yaml("const cfg = {\n  'a': /* units */ 11, // A\n  // B\n  b: 12 // end\n}; window.config = cfg");
         MigrationPlan plan = new MigrationPlan(reference, target, CHECK);
-        String result = plan.preview(Map.of(CONFIG + ".rate²", new Decision(REFERENCE),
-                CONFIG + ".count", new Decision(REFERENCE)), true, CHECK).text();
+        String result = plan.preview(Map.of(CONFIG + ".rate²", TAKE_REFERENCE,
+                CONFIG + ".count", TAKE_REFERENCE), true, CHECK).text();
         String body = script(result);
         assertTrue(body.contains("'a': /* units */ 11, // A") && body.contains("// B\n  b: 12, // end"), body);
         assertTrue(body.contains("\"rate²\": -0.0") && body.contains("count: 1.0"), body);

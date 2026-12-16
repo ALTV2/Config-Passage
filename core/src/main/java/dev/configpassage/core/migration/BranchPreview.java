@@ -1,6 +1,7 @@
 package dev.configpassage.core.migration;
 
 import dev.configpassage.core.migration.MigrationPlan.ChangeDiff;
+import dev.configpassage.core.migration.MigrationPlan.ListItemDiff;
 import dev.configpassage.core.yaml.YamlDocument.Node;
 import dev.configpassage.core.yaml.YamlLayout;
 import dev.configpassage.core.yaml.embedded.JavaScriptConfig;
@@ -10,9 +11,22 @@ import java.util.Deque;
 import java.util.List;
 
 /** Готовит две стороны локального diff по настоящим узлам YAML, включая списки и встроенные документы. */
-final class BranchPreview {
+record BranchPreview(ComparedNode field, Node before, Node after) {
+    /** Вложенный список показываем как группу, чтобы пользователь видел соседей выбранного элемента. */
+    static BranchPreview of(ComparedNode node, Node value, boolean reorder, Runnable check) {
+        if (node.nestedListAddition() || node.isRemoval() && node.parent.isListItem())
+            return new BranchPreview(node.parent, node.parent.target, groupWithItem(node, value, reorder, check));
+        return new BranchPreview(node, node.target, value);
+    }
+
+    /** {@return только изменяемая группа без соседних групп и внешних заголовков} */
+    ListItemDiff listItem(Runnable check) {
+        return new ListItemDiff(ChangeDetails.fragment(field, before, check).text(),
+                ChangeDetails.fragment(field, after, check).text());
+    }
+
     /** Меняет только выбранный элемент вложенной группы, сохраняя локальные значения и порядок соседей. */
-    static Node groupWithItem(ComparedNode item, Node value, boolean reorder, Runnable check) {
+    private static Node groupWithItem(ComparedNode item, Node value, boolean reorder, Runnable check) {
         if (value == item.target) return item.parent.target;
         List<Node> items = new ArrayList<>(item.parent.target.children());
         if (item.isRemoval()) items.remove(item.targetIndex);
@@ -23,45 +37,42 @@ final class BranchPreview {
     /** В режиме эталона границу вставки задаёт следующий сопоставленный сосед, в конце — предыдущий.
      * Остальные нерешённые добавления не занимают позиции в этом локальном предпросмотре. */
     private static int insertionPosition(ComparedNode item, int fallback, Runnable check) {
-        List<ComparedNode> siblings = item.parent.referenceOrder();
-        int position = siblings.indexOf(item);
-        for (int i = position + 1; i < siblings.size(); i++) {
+        int position = fallback;
+        boolean found = false;
+        for (ComparedNode sibling : item.parent.referenceOrder()) {
             check.run();
-            int next = siblings.get(i).targetIndex;
-            if (next >= 0) return next;
+            if (sibling == item) found = true;
+            if (sibling.targetIndex < 0) continue;
+            if (found) return sibling.targetIndex;
+            position = sibling.targetIndex + 1;
         }
-        for (int i = position - 1; i >= 0; i--) {
-            check.run();
-            int previous = siblings.get(i).targetIndex;
-            if (previous >= 0) return previous + 1;
-        }
-        return fallback;
+        return position;
     }
 
     /** Выводит общие заголовки один раз и подставляет под них исходное и выбранное значения. */
-    static ChangeDiff compare(ComparedNode field, Node before, Node after, Runnable check) {
+    ChangeDiff diff(Runnable check) {
         ComparedNode part = field;
         while (part.parent != null && !part.isEmbeddedRoot()) part = part.parent;
-        if (part.isEmbeddedRoot() && part.parent.script() != null) {
-            JavaScriptConfig script = part.parent.script();
-            return compare(part.parent, scriptBranch(script, field, before, check), scriptBranch(script, field, after, check), check);
+        JavaScriptConfig script = part.isEmbeddedRoot() ? part.parent.script() : null;
+        if (script != null) {
+            return new BranchPreview(part.parent, scriptBranch(script, before, check),
+                    scriptBranch(script, after, check)).diff(check);
         }
-        Deque<String> headers = headers(field, check);
         StringBuilder prefix = new StringBuilder();
         int indent = 0;
-        for (String header : headers) {
+        for (String header : headers(field, check)) {
             prefix.append(header.indent(indent));
             indent += 2;
         }
 
-        Node parent = field.parent == null || field.isEmbeddedRoot() ? null : field.parent.reference;
+        Node parent = field.container();
         String left = YamlLayout.snippet(parent, before, field.referenceIndex, check);
         String right = YamlLayout.snippet(parent, after, field.referenceIndex, check);
         return new ChangeDiff(prefix + indent(left, indent), prefix + indent(right, indent));
     }
 
     /** Строит минимальный JS-объект по выбранному пути с исходным объявлением и публикацией в window. */
-    private static Node scriptBranch(JavaScriptConfig script, ComparedNode field, Node value, Runnable check) {
+    private Node scriptBranch(JavaScriptConfig script, Node value, Runnable check) {
         for (ComparedNode part = field; !part.isEmbeddedRoot(); part = part.parent) {
             check.run();
             List<Node> children = value == null ? List.of() : part.key == null ? List.of(value) : List.of(part.key, value);
@@ -97,7 +108,4 @@ final class BranchPreview {
         text.lines().forEach(line -> result.append(line.isEmpty() ? "" : spaces).append(line).append('\n'));
         return result.toString();
     }
-
-    /** Вызывается только при построении предпросмотра одного выбранного пути. */
-    private BranchPreview() {}
 }

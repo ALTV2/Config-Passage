@@ -43,7 +43,5 @@ final class Exclusion {
     }
 
     /** Проверяет путь с нормализованными разделителями относительно корня контура. */
-    boolean matches(String relativePath) {
-        return pattern.matcher(relativePath).matches();
-    }
+    boolean matches(String relativePath) { return pattern.matcher(relativePath).matches(); }
 }

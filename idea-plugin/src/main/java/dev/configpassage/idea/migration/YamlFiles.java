@@ -59,16 +59,10 @@ final class YamlFiles {
     private static boolean hasMixedEndings(BufferedReader reader) throws IOException {
         String firstEnding = null;
         for (int ch; (ch = reader.read()) != -1; ) {
-            if (ch != '\n' && ch != '\r') {
-                continue;
-            }
-
+            if (ch != '\n' && ch != '\r') continue;
             String lineEnding = ch == '\n' ? "\n" : readCrEnding(reader);
-            if (firstEnding == null) {
-                firstEnding = lineEnding;
-            } else if (!firstEnding.equals(lineEnding)) {
-                return true;
-            }
+            if (firstEnding == null) firstEnding = lineEnding;
+            else if (!firstEnding.equals(lineEnding)) return true;
         }
         return false;
     }
@@ -76,9 +70,7 @@ final class YamlFiles {
     /** После CR поглощает следующий LF в составе CRLF или оставляет следующий символ для чтения. */
     private static String readCrEnding(BufferedReader reader) throws IOException {
         reader.mark(1);
-        if (reader.read() == '\n') {
-            return "\r\n";
-        }
+        if (reader.read() == '\n') return "\r\n";
         reader.reset();
         return "\r";
     }

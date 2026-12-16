@@ -23,19 +23,18 @@ final class MigrationView extends JPanel {
     final TargetTabs tabs = new TargetTabs();
     final WindowSizeButton sizeButton = new WindowSizeButton();
     final JCheckBox reorder = new JCheckBox("Порядок как в эталоне", true);
-    private final JButton next;
+    private final JButton next = button("Следующий контур", tabs::selectNextPending);
     private final JLabel progress = new JLabel();
     private final JLabel status = statusLabel();
     private final JLabel message = statusLabel();
     private final JProgressBar spinner = new JProgressBar();
     private final CardLayout layout = new CardLayout();
     private final JPanel body = new JPanel(layout);
-    private final JPanel reviewStatus = new JPanel(new BorderLayout(8, 0));
+    private final JPanel reviewStatus = withSide(status, BorderLayout.LINE_END, next);
 
     /** Размещает навигацию по файлам сверху, состояние выбранного файла и прогресс очереди снизу. */
     MigrationView(String reference, int targetCount) {
         super(new BorderLayout(0, 10));
-        next = button("Следующий контур", tabs::selectNextPending);
         next.getAccessibleContext().setAccessibleName("Следующий контур");
         if (targetCount > 4) tabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
         tabs.getAccessibleContext().setAccessibleName("Целевые контуры");
@@ -46,29 +45,17 @@ final class MigrationView extends JPanel {
         body.add(tabs, "review");
         body.add(messagePanel(), "message");
         add(body);
-        add(footer(), BorderLayout.SOUTH);
+        add(withSide(reviewStatus, BorderLayout.LINE_END, progress), BorderLayout.SOUTH);
 
         setPreferredSize(new Dimension(1050, 575));
         message("Проверка YAML-файлов…", true);
     }
 
-    /** Размещает прогресс очереди рядом с сообщением и переходом к следующему контуру. */
-    private JPanel footer() {
-        JPanel footer = new JPanel(new BorderLayout(8, 0));
-        reviewStatus.add(status);
-        reviewStatus.add(next, BorderLayout.LINE_END);
-        footer.add(reviewStatus);
-        footer.add(progress, BorderLayout.LINE_END);
-        return footer;
-    }
-
     /** Связывает относительный путь с эталоном и действиями над очередью. */
     private JPanel header(String reference) {
-        JPanel panel = new JPanel(new BorderLayout(8, 0));
         JLabel label = new JLabel("Файл из " + reference);
         label.setLabelFor(files);
-        panel.add(label, BorderLayout.LINE_START);
-        panel.add(files);
+        JPanel panel = withSide(files, BorderLayout.LINE_START, label);
         panel.add(reorder, BorderLayout.LINE_END);
         return panel;
     }

@@ -40,8 +40,7 @@ final class ReferenceTree extends SimpleFileVisitor<Path> {
     }
 
     /** Пропускает исключённый каталог вместе со всеми его потомками. Сам корень всегда участвует в обходе. */
-    @Override
-    public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+    @Override public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
         check.run();
         String path = relative(dir);
         return !path.isEmpty() && (config.excludes(path) || config.excludes(path + "/"))
@@ -49,8 +48,7 @@ final class ReferenceTree extends SimpleFileVisitor<Path> {
     }
 
     /** Добавляет обычный YAML эталона в результат, даже если ни в одном из целевых контуров файла ещё нет. */
-    @Override
-    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+    @Override public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
         check.run();
         String path = relative(file);
         String name = file.getFileName().toString().toLowerCase(Locale.ROOT);

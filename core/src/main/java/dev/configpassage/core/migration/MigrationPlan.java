@@ -3,7 +3,6 @@ package dev.configpassage.core.migration;
 import dev.configpassage.core.enums.AdditionMode;
 import dev.configpassage.core.enums.ArrayRemoval;
 import dev.configpassage.core.enums.Choice;
-import dev.configpassage.core.yaml.YamlDocument;
 import dev.configpassage.core.yaml.YamlDocument.Node;
 import dev.configpassage.core.yaml.YamlLayout;
 import java.util.List;
@@ -35,14 +34,10 @@ public final class MigrationPlan {
     public record Change(String path, String referencePath, String displayPath, String reference,
                          String referenceSnippet, boolean literalText) {
         /** {@return отсутствует ли этот элемент списка в эталоне} */
-        public boolean removal() {
-            return reference == null;
-        }
+        public boolean removal() { return reference == null; }
 
         /** {@return содержимое литерала без внешнего отступа или самостоятельное значение YAML} */
-        public String valueText() {
-            return removal() || literalText ? referenceSnippet : reference;
-        }
+        public String valueText() { return removal() || literalText ? referenceSnippet : reference; }
 
         /** При повторном вводе восстанавливает ручную правку. Для остальных решений предлагает эталон. */
         public String initialText(Decision previous) {
@@ -59,14 +54,10 @@ public final class MigrationPlan {
      */
     public record Decision(Choice choice, String yaml, boolean literalText) {
         /** Сохраняет ручной ввод как самостоятельное YAML-значение. */
-        public Decision(Choice choice, String yaml) {
-            this(choice, yaml, false);
-        }
+        public Decision(Choice choice, String yaml) { this(choice, yaml, false); }
 
         /** Создаёт решение, которому не нужен введённый пользователем фрагмент. */
-        public Decision(Choice choice) {
-            this(choice, null);
-        }
+        public Decision(Choice choice) { this(choice, null); }
 
         /** Запоминает текст без интерпретации его содержимого как YAML, включая пустую строку. */
         public static Decision text(String content) {
@@ -139,12 +130,20 @@ public final class MigrationPlan {
      */
     public MigrationPlan(String reference, String target, String placeholder, AdditionMode mode,
                          ArrayRemoval arrayRemoval, Runnable check) {
+        this(new YamlLayout(REFERENCE_LABEL, reference, check), target, placeholder, mode, arrayRemoval, check);
+    }
+
+    /**
+     * Использует уже прочитанный эталон во всех сравнениях одного файла. Только дерево эталона
+     * общее для контуров. Порядок, пути, решения и предпросмотр рассчитываются отдельно для каждой цели.
+     */
+    public MigrationPlan(YamlLayout reference, String target, String placeholder, AdditionMode mode,
+                         ArrayRemoval arrayRemoval, Runnable check) {
         this.placeholder = Objects.requireNonNull(placeholder);
-        YamlDocument source = parse(REFERENCE_LABEL, reference, check);
-        this.target = target == null ? new YamlLayout(reference, source) : new YamlLayout(target, parse("Цель", target, check));
+        this.target = target == null ? reference : new YamlLayout("Цель", target, check);
         Node current = target == null && mode != AdditionMode.COPY ? null : this.target.root();
         existing = new ExistingValues(Set.of());
-        index = new PlanIndex(ComparedNode.root(source.root, current), mode, arrayRemoval, placeholder, existing, check);
+        index = new PlanIndex(ComparedNode.root(reference.root(), current), mode, arrayRemoval, placeholder, existing, check);
     }
 
     /** Создаёт редактируемую копию для отсутствующего файла с обычной заглушкой. */
@@ -158,9 +157,7 @@ public final class MigrationPlan {
     }
 
     /** {@return берёт ли незаполненное поле значение эталона без явного решения} */
-    public boolean inheritsReference() {
-        return index.inheritsReference();
-    }
+    public boolean inheritsReference() { return index.inheritsReference(); }
 
     /** {@return есть ли ручные решения или автоматические изменения при выбранном порядке} */
     public boolean needsMigration(boolean reorder) {
@@ -168,9 +165,7 @@ public final class MigrationPlan {
     }
 
     /** {@return изменятся ли ключи, порядок или отступы без ручного выбора} */
-    public boolean hasAutomaticChanges(boolean reorder) {
-        return index.hasAutomaticChanges(reorder);
-    }
+    public boolean hasAutomaticChanges(boolean reorder) { return index.hasAutomaticChanges(reorder); }
 
     /**
      * Возвращает координаты узла от корня эталона. Лексикографическое сравнение массивов восстанавливает
@@ -193,7 +188,8 @@ public final class MigrationPlan {
      * @return план с доступом только к существующим значениям перечисленных строк
      */
     public MigrationPlan forTable(Set<String> paths, Runnable check) {
-        return paths.isEmpty() || inheritsReference() || index.root().target == null ? this : new MigrationPlan(this, paths, check);
+        if (paths.isEmpty() || inheritsReference() || index.root().target == null) return this;
+        return new MigrationPlan(this, paths, check);
     }
 
     /** Сопоставляет и одинаковые литералы, если в другом контуре внутри них есть добавления. */
@@ -205,9 +201,7 @@ public final class MigrationPlan {
     }
 
     /** {@return значение существующей ячейки по пути эталона или null, если соответствия нет} */
-    public ExistingValue existing(String referencePath) {
-        return existing.get(referencePath);
-    }
+    public ExistingValue existing(String referencePath) { return existing.get(referencePath); }
 
     /** {@return краткие подписи только существующих значений, включая YAML-null и вложенные документы} */
     public Map<String, String> existingValues(Set<String> paths, Runnable check) {
@@ -215,14 +209,10 @@ public final class MigrationPlan {
     }
 
     /** {@return текст заглушки, используемый при записи значений} */
-    public String placeholder() {
-        return placeholder;
-    }
+    public String placeholder() { return placeholder; }
 
     /** {@return ручные решения, включая неподтверждённые удаления из списков} */
-    public List<Change> changes() {
-        return index.changes();
-    }
+    public List<Change> changes() { return index.changes(); }
 
     /** {@return доступен ли для дополнения по этому пути предпросмотр строки вложенного списка} */
     public boolean nestedListAddition(String path) {
@@ -233,15 +223,7 @@ public final class MigrationPlan {
     /** Сравнивает выбранную ветку. До выбора показывает возможное добавление или удаление.
      * В отличие от локального сравнения, полная запись сохраняет неподтверждённые элементы. */
     public ChangeDiff previewChange(String path, Decision decision, boolean reorder, Runnable check) {
-        check.run();
-        ComparedNode node = index.decision(path);
-        if (node == null) throw new IllegalArgumentException("Нет параметра для предпросмотра: " + path);
-        Node value = previewValue(node, decision, check);
-        if (node.nestedListAddition() || node.isRemoval() && node.parent.isListItem()) {
-            Node group = BranchPreview.groupWithItem(node, value, reorder, check);
-            return BranchPreview.compare(node.parent, node.parent.target, group, check);
-        }
-        return BranchPreview.compare(node, node.target, value, check);
+        return branchPreview(path, decision, reorder, check).diff(check);
     }
 
     /** Показывает исходную и дополненную группу без соседних групп. При отсутствии решения
@@ -251,11 +233,7 @@ public final class MigrationPlan {
         if (item == null || !item.nestedListAddition())
             throw new IllegalArgumentException("Нет нового элемента во вложенном списке: " + path);
 
-        check.run();
-        Node value = previewValue(item, decision, check);
-        Node after = BranchPreview.groupWithItem(item, value, reorder, check);
-        return new ListItemDiff(ChangeDetails.fragment(item.parent, item.parent.target, check).text(),
-                ChangeDetails.fragment(item.parent, after, check).text());
+        return branchPreview(path, decision, reorder, check).listItem(check);
     }
 
     /** Собирает результат обычной миграции без разрешения заменять существующие значения. */
@@ -269,22 +247,16 @@ public final class MigrationPlan {
      */
     public Preview preview(Map<String, Decision> decisions, Map<String, Decision> edits, boolean reorder, Runnable check) {
         PreviewAssembler result = new PreviewAssembler(reorder, placeholder, check);
-        Map<String, Node> replacements = result.replacements(existing, edits);
-        for (ComparedNode node : index.activeNodes(replacements.keySet(), check)) {
-            check.run();
-            if (index.requiresDecision(node)) {
-                Decision decision = decisions.get(node.path);
-                result.addDecision(node, decision, inheritsReference());
-            } else {
-                result.assemble(node, replacements.get(node.path), inheritsReference());
-            }
-        }
-        return result.finish(index.root(), target);
+        return result.preview(index, target, decisions, result.replacements(existing, edits));
     }
 
     /** Локальный diff до первого выбора показывает эталон. В полную запись невыбранное значение ещё не попадает. */
-    private Node previewValue(ComparedNode node, Decision decision, Runnable check) {
-        return decision == null ? node.reference : PreviewAssembler.resolve(node, decision, placeholder, check);
+    private BranchPreview branchPreview(String path, Decision decision, boolean reorder, Runnable check) {
+        check.run();
+        ComparedNode node = index.decision(path);
+        if (node == null) throw new IllegalArgumentException("Нет параметра для предпросмотра: " + path);
+        Node value = decision == null ? node.reference : PreviewAssembler.resolve(node, decision, placeholder, check);
+        return BranchPreview.of(node, value, reorder, check);
     }
 
     /** Разбирает одно самостоятельное YAML-значение, включая скаляр null, список или объект.

@@ -10,17 +10,15 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 import static dev.configpassage.core.enums.Choice.CUSTOM;
-import static dev.configpassage.core.enums.Choice.REFERENCE;
+import static dev.configpassage.core.migration.MigrationFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Проверяет фактический текст, который виден в таблице и записывается в целевой YAML без вычисления шаблонов. */
 class TemplateMigrationTest {
-    private static final Runnable CHECK = () -> {};
-
     /** Принимает все добавления из эталона и проверяет, что в плане нет оставшихся решений. */
     private static String accept(MigrationPlan plan) {
         Map<String, Decision> decisions = plan.changes().stream()
-                .collect(Collectors.toMap(Change::path, change -> new Decision(REFERENCE)));
+                .collect(Collectors.toMap(Change::path, change -> TAKE_REFERENCE));
         MigrationPlan.Preview result = plan.preview(decisions, true, CHECK);
         assertEquals(0, result.unresolved());
         return result.text();

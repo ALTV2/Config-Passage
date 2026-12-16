@@ -22,6 +22,7 @@ import javax.swing.JRootPane;
 final class TitleBarMaximize {
     private static final long NS_WINDOW_ZOOM_BUTTON = 2L;
 
+    /** Класс работает только с переданным окном и не хранит ссылок на него. */
     private TitleBarMaximize() {}
 
     /** На Windows IDEA рисует кнопку в своём заголовке. В ранних SDK метода ещё нет. */
@@ -40,20 +41,25 @@ final class TitleBarMaximize {
 
         for (Component button : UIUtil.uiTraverser(root)) {
             if (!(button instanceof AnActionHolder holder) || holder.getAction() != maximize) continue;
-            Runnable update = () -> fallback.setVisible(!button.isShowing() || !button.isEnabled());
-            button.addHierarchyListener(event -> {
-                if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) update.run();
-            });
-            button.addPropertyChangeListener("enabled", event -> update.run());
-            // IDEA может отключить само действие, не меняя свойство enabled компонента Swing.
-            if (button instanceof ActionButton actionButton) {
-                actionButton.getPresentation().addPropertyChangeListener(event -> {
-                    if (Presentation.PROP_ENABLED.equals(event.getPropertyName())) update.run();
-                });
-            }
-            update.run();
+            listen(button, fallback);
             return;
         }
+    }
+
+    /** Синхронизирует резервную кнопку с видимостью системной и доступностью её действия. */
+    private static void listen(Component button, JButton fallback) {
+        Runnable update = () -> fallback.setVisible(!button.isShowing() || !button.isEnabled());
+        button.addHierarchyListener(event -> {
+            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) update.run();
+        });
+        button.addPropertyChangeListener("enabled", event -> update.run());
+        // IDEA может отключить само действие, не меняя свойство enabled компонента Swing.
+        if (button instanceof ActionButton actionButton) {
+            actionButton.getPresentation().addPropertyChangeListener(event -> {
+                if (Presentation.PROP_ENABLED.equals(event.getPropertyName())) update.run();
+            });
+        }
+        update.run();
     }
 
     /** Зелёная кнопка macOS принадлежит AppKit, поэтому проверяем её в главном потоке macOS. */

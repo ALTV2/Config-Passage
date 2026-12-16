@@ -30,9 +30,7 @@ public final class JavaScriptConfig implements EmbeddedDocument {
     }
 
     /** Проверяет только начало блока для выбора подсветки, в том числе во время незавершённого ввода. */
-    public static boolean recognizes(String text) {
-        return HEAD.matcher(text).lookingAt();
-    }
+    public static boolean recognizes(String text) { return HEAD.matcher(text).lookingAt(); }
 
     /** Возвращает null при динамическом выражении, лишней инструкции или присваивании другой переменной. */
     static JavaScriptConfig parse(String text, Runnable check) {
@@ -55,9 +53,7 @@ public final class JavaScriptConfig implements EmbeddedDocument {
     }
 
     /** {@return данные объекта, с которыми работает сравнение YAML} */
-    @Override public Node root() {
-        return values.root();
-    }
+    @Override public Node root() { return values.root(); }
 
     /** Печатает только данные, оставляя объявление переменной и публикацию в window без изменений. */
     @Override public String replaceRoot(Node root, Runnable check) {

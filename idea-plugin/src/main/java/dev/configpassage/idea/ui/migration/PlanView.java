@@ -11,21 +11,21 @@ import com.intellij.openapi.Disposable;
 import com.intellij.openapi.fileTypes.FileType;
 import com.intellij.openapi.project.Project;
 import dev.configpassage.core.enums.Choice;
-import dev.configpassage.core.migration.MigrationPlan;
 import dev.configpassage.core.migration.MigrationPlan.Change;
 import dev.configpassage.core.migration.MigrationPlan.ChangeDiff;
 import dev.configpassage.core.migration.MigrationPlan.Decision;
+import dev.configpassage.core.migration.MigrationPlan;
 import dev.configpassage.idea.ui.support.LatestTask;
 import dev.configpassage.idea.ui.support.ReferencePath;
 import java.awt.BorderLayout;
 import java.awt.GridLayout;
 import java.util.function.Function;
-import javax.swing.ButtonGroup;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JToggleButton;
 
 import static dev.configpassage.idea.ui.support.DialogControls.heading;
+import static dev.configpassage.idea.ui.support.DialogControls.options;
 import static dev.configpassage.idea.ui.support.DialogControls.withSide;
 
 /** Встроенный diff IDEA для одного YAML-параметра или результата переноса. */
@@ -52,32 +52,23 @@ public final class PlanView {
     }
 
     /** Возвращает встроенный diff без заголовка, если режим выбирается на панели самой таблицы. */
-    public JComponent editor() {
-        return panel.getComponent();
-    }
+    public JComponent editor() { return panel.getComponent(); }
 
     /** Собирает заголовок и diff. Переключатели запрашивают фрагмент или полный результат у вкладки. */
     public JPanel component(Runnable showFragment, Runnable showFull) {
-        ButtonGroup group = new ButtonGroup();
-        group.add(fragment);
-        group.add(full);
         fragment.setToolTipText("Показать фрагмент для выделенной строки");
         full.setToolTipText("Сравнить весь целевой файл с результатом переноса");
         fragment.addActionListener(event -> showFragment.run());
         full.addActionListener(event -> showFull.run());
 
-        JPanel modes = new JPanel(new GridLayout(1, 2));
-        modes.add(fragment);
-        modes.add(full);
+        JPanel modes = options(new GridLayout(1, 2), fragment, full);
         JPanel header = withSide(heading("Предпросмотр"), BorderLayout.EAST, modes);
         header.add(path, BorderLayout.SOUTH);
         return withSide(panel.getComponent(), BorderLayout.NORTH, header);
     }
 
     /** {@return показывает ли пользователь весь файл при текущем выборе} */
-    public boolean fullFile() {
-        return full.isSelected();
-    }
+    public boolean fullFile() { return full.isSelected(); }
 
     /** Показывает путь выбранного фрагмента. При переходе на весь файл скрывает строку пути. */
     public void selectMode(Change change, boolean hasSelection) {

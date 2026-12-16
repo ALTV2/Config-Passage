@@ -1,8 +1,8 @@
 package dev.configpassage.core.yaml.embedded;
 
 import dev.configpassage.core.enums.Kind;
-import dev.configpassage.core.yaml.YamlDocument;
 import dev.configpassage.core.yaml.YamlDocument.Node;
+import dev.configpassage.core.yaml.YamlDocument;
 import dev.configpassage.core.yaml.YamlLayout;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -86,9 +86,7 @@ public final class EmbeddedYaml {
     }
 
     /** Возвращает раскрытый литерал или прежнее значение для обычных скаляров и ключей. */
-    private Node expanded(Node node) {
-        return expandedNodes.getOrDefault(node, node);
-    }
+    private Node expanded(Node node) { return expandedNodes.getOrDefault(node, node); }
 
     /** {@return корень вложенной коллекции или само исходное значение} */
     private Node contents(Node node, Runnable check) {

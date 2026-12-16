@@ -3,13 +3,10 @@ package dev.configpassage.core.migration;
 import dev.configpassage.core.enums.AdditionMode;
 import dev.configpassage.core.enums.ArrayRemoval;
 import dev.configpassage.core.migration.MigrationPlan.Change;
-import dev.configpassage.core.yaml.YamlKeys;
-import dev.configpassage.core.yaml.embedded.EmbeddedYaml;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -22,7 +19,7 @@ import java.util.Set;
  */
 final class PlanIndex {
     private final List<ComparedNode> traversal = new ArrayList<>();
-    private final Map<String, ComparedNode> decisions = new HashMap<>();
+    private final Map<String, ComparedNode> decisions = new LinkedHashMap<>();
     private final List<Change> changes;
     private final AdditionMode mode;
     private final ArrayRemoval arrayRemoval;
@@ -43,27 +40,23 @@ final class PlanIndex {
               String placeholder, ExistingValues fields, Runnable check) {
         this.mode = Objects.requireNonNull(mode);
         this.arrayRemoval = Objects.requireNonNull(arrayRemoval);
-        YamlKeys keys = new YamlKeys();
-        EmbeddedYaml embedded = new EmbeddedYaml();
-        ChangeDetails details = new ChangeDetails();
-        List<Change> manualChanges = new ArrayList<>();
+        NodeComparison comparison = new NodeComparison(placeholder, check);
         Deque<ComparedNode> pending = new ArrayDeque<>(List.of(root));
 
         while (!pending.isEmpty()) {
             check.run();
             ComparedNode node = pending.pop();
-            boolean expand = inheritsReference() || fields.needsContents(node);
-            List<ComparedNode> children = mode == AdditionMode.KEYS && node.isAddition()
-                    ? node.newFields(embedded, check) : node.compare(keys, embedded, expand, placeholder, check);
-            children.reversed().forEach(pending::push);
+            comparison.expand(node, mode == AdditionMode.KEYS, inheritsReference() || fields.needsContents(node));
+            node.referenceOrder().reversed().forEach(pending::push);
             fields.collect(node, check);
-            register(node, details, manualChanges, check);
+            register(node);
         }
-        changes = List.copyOf(manualChanges);
+        ChangeDetails details = new ChangeDetails();
+        changes = decisions.values().stream().map(node -> details.describe(node, check)).toList();
     }
 
     /** Запоминает автоматические операции отдельно от ручных решений, чтобы переключение порядка не запускало новый обход. */
-    private void register(ComparedNode node, ChangeDetails details, List<Change> manualChanges, Runnable check) {
+    private void register(ComparedNode node) {
         // Как и удалённые поля объекта, такие элементы не участвуют в сборке итогового документа.
         if (node.isRemoval() && arrayRemoval == ArrayRemoval.AUTO) {
             hasDeletions = true;
@@ -72,42 +65,29 @@ final class PlanIndex {
         traversal.add(node);
         hasDeletions |= node.hasAutomaticChange(false);
         changesWithReorder |= node.hasAutomaticChange(true);
-        if (!requiresDecision(node)) return;
-
-        manualChanges.add(details.describe(node, check));
-        decisions.put(node.path, node);
+        if (requiresDecision(node)) decisions.put(node.path, node);
     }
 
     /** {@return заполняются ли поля новой копии из эталона до выбора пользователем} */
-    boolean inheritsReference() {
-        return mode == AdditionMode.COPY;
-    }
+    boolean inheritsReference() { return mode == AdditionMode.COPY; }
 
     /** В режиме подтверждения спрашиваем о каждом непарном элементе. Для добавлений действует свой режим. */
-    boolean requiresDecision(ComparedNode node) {
+    private boolean requiresDecision(ComparedNode node) {
         if (node.isRemoval()) return arrayRemoval == ArrayRemoval.CONFIRM;
         return node.editableLeaf() && (inheritsReference() || node.isAddition());
     }
 
     /** {@return есть ли удаление полей или элементов, перестановка или изменение отступов} */
-    boolean hasAutomaticChanges(boolean reorder) {
-        return hasDeletions || reorder && changesWithReorder;
-    }
+    boolean hasAutomaticChanges(boolean reorder) { return hasDeletions || reorder && changesWithReorder; }
 
     /** {@return доступные решения в порядке обхода эталона, без привязки к фильтрам интерфейса} */
-    List<Change> changes() {
-        return changes;
-    }
+    List<Change> changes() { return changes; }
 
     /** {@return узел решения по пути цели или null для параметра, который недоступен для изменения} */
-    ComparedNode decision(String path) {
-        return decisions.get(path);
-    }
+    ComparedNode decision(String path) { return decisions.get(path); }
 
     /** {@return корень этого дерева, в том числе после раскрытия одинаковых вложенных документов} */
-    ComparedNode root() {
-        return traversal.getFirst();
-    }
+    ComparedNode root() { return traversal.getFirst(); }
 
     /**
      * Повторно использует готовое сопоставление списков и объектов. Дополнительный обход с разбором литералов
@@ -129,15 +109,13 @@ final class PlanIndex {
     List<ComparedNode> activeNodes(Set<String> replacements, Runnable check) {
         if (replacements.isEmpty()) return traversal.reversed();
         List<ComparedNode> active = new ArrayList<>();
-        Set<ComparedNode> hidden = new HashSet<>();
+        // Обход в глубину хранит всю ветку подряд. Возвращение на уровень замены завершает её.
+        int replacedDepth = Integer.MAX_VALUE;
         for (ComparedNode node : traversal) {
             check.run();
-            if (hidden.contains(node.parent)) {
-                hidden.add(node);
-                continue;
-            }
+            if (node.depth > replacedDepth) continue;
             active.add(node);
-            if (!node.isEmbeddedRoot() && replacements.contains(node.path)) hidden.add(node);
+            replacedDepth = replacements.contains(node.path) ? node.depth : Integer.MAX_VALUE;
         }
         return active.reversed();
     }

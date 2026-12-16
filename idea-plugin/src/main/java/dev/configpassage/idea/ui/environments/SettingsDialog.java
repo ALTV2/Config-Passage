@@ -8,7 +8,6 @@ import dev.configpassage.idea.settings.EnvironmentSettings;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import javax.swing.ButtonGroup;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
@@ -18,6 +17,7 @@ import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 
 import static dev.configpassage.idea.ui.support.DialogControls.heading;
+import static dev.configpassage.idea.ui.support.DialogControls.options;
 import static dev.configpassage.idea.ui.support.DialogControls.withSide;
 
 /** Редактирует один черновик настроек проекта через форму и исходный YAML. */
@@ -64,22 +64,16 @@ final class SettingsDialog extends DialogWrapper {
     }
 
     /** Оставляет переключатель вида миграции доступным и над формой, и над исходным YAML. */
-    @Override
-    protected JComponent createCenterPanel() {
+    @Override protected JComponent createCenterPanel() {
         return withSide(tabs, BorderLayout.NORTH, modeSelector());
     }
 
     /** Выбор действует при следующем запуске миграции и сохраняется только по кнопке «Сохранить». */
     private JPanel modeSelector() {
         JRadioButton files = new JRadioButton("По файлам");
-        ButtonGroup modes = new ButtonGroup();
-        modes.add(files);
-        modes.add(tableMode);
         (settings.tableMode() ? tableMode : files).setSelected(true);
 
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEADING, JBUI.scale(10), 0));
-        buttons.add(files);
-        buttons.add(tableMode);
+        JPanel buttons = options(new FlowLayout(FlowLayout.LEADING, JBUI.scale(10), 0), files, tableMode);
         JPanel header = withSide(buttons, BorderLayout.WEST, heading("Режим миграции"));
         splitKeys.setSelected(settings.splitNewKeys());
         splitKeys.setEnabled(tableMode.isSelected());
@@ -91,15 +85,10 @@ final class SettingsDialog extends DialogWrapper {
     }
 
     /** {@return редактор исходного текста или переключатель вкладок над таблицей} */
-    @Override
-    public JComponent getPreferredFocusedComponent() {
-        return showingForm() ? tabs : yaml;
-    }
+    @Override public JComponent getPreferredFocusedComponent() { return showingForm() ? tabs : yaml; }
 
     /** {@return true, когда пользователь редактирует поля, а не исходный текст} */
-    private boolean showingForm() {
-        return tabs.getSelectedComponent() == form;
-    }
+    private boolean showingForm() { return tabs.getSelectedComponent() == form; }
 
     /** Заполняет форму только после успешной проверки всего YAML. */
     private void loadForm() {
@@ -143,8 +132,7 @@ final class SettingsDialog extends DialogWrapper {
     }
 
     /** Записывает настройки только после успешной проверки активной вкладки и явного подтверждения. */
-    @Override
-    protected void doOKAction() {
+    @Override protected void doOKAction() {
         try {
             settings.update(showingForm() ? formText() : yaml.getText(), tableMode.isSelected(), splitKeys.isSelected());
             super.doOKAction();

@@ -18,18 +18,13 @@ public final class YamlTemplates {
     public static List<Span> find(String text) {
         int start = text.indexOf("{{");
         if (start < 0) return List.of();
-
         List<Span> spans = new ArrayList<>();
         while (start >= 0) {
             int end = closingOffset(text, start + 2);
-            if (end < 0) {
-                int nextLine = text.indexOf('\n', start);
-                if (nextLine < 0) break;
-                start = text.indexOf("{{", nextLine + 1);
-            } else {
-                spans.add(new Span(start, end));
-                start = text.indexOf("{{", end);
-            }
+            if (end >= 0) spans.add(new Span(start, end));
+            else end = text.indexOf('\n', start);
+            if (end < 0) break;
+            start = text.indexOf("{{", end);
         }
         return spans;
     }

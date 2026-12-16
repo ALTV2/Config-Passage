@@ -19,15 +19,26 @@ record YamlSpacing(int blanks, int indent, boolean separateLine) {
         boolean field = !item && parent.children.size() % 2 == 0;
         if (!item && !field && !block && !node.blockScalar()) return NONE;
 
-        int start = text.lastIndexOf('\n', node.start - 1) + 1;
-        int line = start;
-        if (item) {
-            while (line > 0 && !text.startsWith("-", line + parent.column)) {
-                line = text.lastIndexOf('\n', line - 2) + 1;
-                node.entryLine--;
-            }
+        int line = entryStart(text, node, item ? parent.column : -1);
+        boolean separate = item && block && node.entryLine < node.line - 1;
+        int blanks = gap(text, line, node, parent, field || item);
+        int indent = block ? node.column - parent.column : -1;
+        if (node.blockScalar()) indent = bodyIndent(text, node, parent.column);
+        return blanks == 0 && indent < 0 ? NONE : new YamlSpacing(blanks, indent, separate);
+    }
+
+    /** У элемента списка запись начинается с дефиса, даже если значение перенесено на следующую строку. */
+    private static int entryStart(String text, Node node, int dashColumn) {
+        int line = text.lastIndexOf('\n', node.start - 1) + 1;
+        while (dashColumn >= 0 && line > 0 && !text.startsWith("-", line + dashColumn)) {
+            line = text.lastIndexOf('\n', line - 2) + 1;
+            node.entryLine--;
         }
-        boolean separate = item && block && line < start;
+        return line;
+    }
+
+    /** Комментарий движется вместе с записью. У |+ пустые строки входят в предыдущее значение. */
+    private static int gap(String text, int line, Node node, Node parent, boolean entry) {
         if (!node.before.isEmpty()) {
             int comment = node.before.getFirst().getStartMark().orElseThrow().getLine();
             while (node.entryLine > comment && line > 0) {
@@ -35,21 +46,17 @@ record YamlSpacing(int blanks, int indent, boolean separateLine) {
                 node.entryLine--;
             }
         }
-        int blanks = parent.children.isEmpty() || !item && node.blockScalar() ? 0 : blanksBefore(text, line);
-        // У |+ пустые строки принадлежат предыдущему значению и не могут служить разделителем.
-        if ((field || item) && !parent.children.isEmpty()
-                && YamlPrinter.keepsTrailingBreaks(parent.children.getLast().lastLeaf())) blanks = -1;
-        int indent = block ? node.column - parent.column : -1;
-        if (node.blockScalar()) indent = bodyIndent(text, node, parent.column);
-        return blanks == 0 && indent < 0 ? NONE : new YamlSpacing(blanks, indent, separate);
+        if (parent.children.isEmpty()) return 0;
+        if (entry && YamlPrinter.keepsTrailingBreaks(parent.children.getLast().lastLeaf())) return -1;
+        return !entry && node.blockScalar() ? 0 : blanksBefore(text, line);
     }
 
     /** Возвращает только переводы строк и отступ перед токеном многострочной коллекции в скобках. */
     static String flowBreak(String text, int end) {
-        int start = end;
-        while (start > 0 && Character.isWhitespace(text.charAt(start - 1))) start--;
-        int first = start;
-        while (first < end && text.charAt(first) != '\n') first++;
+        int first = end;
+        for (int i = end - 1; i >= 0 && Character.isWhitespace(text.charAt(i)); i--) {
+            if (text.charAt(i) == '\n') first = i;
+        }
         return text.substring(first, end);
     }
 

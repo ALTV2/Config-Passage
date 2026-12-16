@@ -7,11 +7,11 @@ import dev.configpassage.core.migration.MigrationPlan.ListItemDiff;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
+import static dev.configpassage.core.migration.MigrationFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Проверяет выбор одного шага внутри списка списков и отличие этого действия от вставки целой группы. */
 class NestedListPreviewTest {
-    private static final Runnable CHECK = () -> {};
     private static final String SOURCE = """
             pipeline:
               - [validate, price]
@@ -36,7 +36,7 @@ class NestedListPreviewTest {
         assertEquals("authorize", change.reference());
         assertEquals(new ListItemDiff("- [reserve]\n", "- [reserve, authorize]\n"),
                 plan.previewListItem(PATH, null, true, CHECK));
-        assertEquals(SOURCE, plan.preview(Map.of(PATH, new Decision(Choice.REFERENCE)), true, CHECK).text());
+        assertEquals(SOURCE, plan.preview(Map.of(PATH, TAKE_REFERENCE), true, CHECK).text());
     }
 
     /** Своё значение и заглушка заменяют единственную операцию и в локальном diff, и в полном целевом файле. */
@@ -44,7 +44,7 @@ class NestedListPreviewTest {
     void customAndPlaceholderUpdateOnlyTheAddedItem() {
         MigrationPlan plan = new MigrationPlan(SOURCE, SOURCE.replace(", authorize", ""), "TEAM MOCK", CHECK);
         Map<Decision, String> choices = Map.of(new Decision(Choice.CUSTOM, "audit"), "audit",
-                new Decision(Choice.PLACEHOLDER), "TEAM MOCK");
+                USE_PLACEHOLDER, "TEAM MOCK");
 
         choices.forEach((decision, expected) -> {
             assertEquals(new ListItemDiff("- [reserve]\n", "- [reserve, " + expected + "]\n"),
@@ -79,7 +79,7 @@ class NestedListPreviewTest {
         assertFalse(plan.nestedListAddition(change.path()));
         assertEquals("$.pipeline[+2] · [reserve, authorize]", change.displayPath());
         assertEquals("- [reserve, authorize]\n", change.referenceSnippet());
-        assertEquals(SOURCE, plan.preview(Map.of(change.path(), new Decision(Choice.REFERENCE)), true, CHECK).text());
+        assertEquals(SOURCE, plan.preview(Map.of(change.path(), TAKE_REFERENCE), true, CHECK).text());
     }
 
     /** Обычный плоский список и длинный либо многострочный текст не получают подпись с содержимым YAML. */

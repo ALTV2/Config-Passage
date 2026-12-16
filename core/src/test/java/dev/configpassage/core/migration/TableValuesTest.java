@@ -5,12 +5,11 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import org.junit.jupiter.api.Test;
 
+import static dev.configpassage.core.migration.MigrationFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Проверяет значения для соседних контуров таблицы и независимую строку изменений структуры. */
 class TableValuesTest {
-    private static final Runnable CHECK = () -> {};
-
     /** Контур с отсутствующей веткой и контур без одного вложенного поля используют одну систему координат. */
     @Test
     void ordersChangesAcrossDifferentTargetsByTheReference() {

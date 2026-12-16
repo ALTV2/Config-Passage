@@ -16,6 +16,8 @@ import javax.swing.ListSelectionModel;
 import javax.swing.event.ChangeEvent;
 import javax.swing.table.TableColumn;
 
+import static dev.configpassage.idea.ui.table.model.MigrationTableModel.FIRST_TARGET;
+
 /** Навигация по целям и быстрый ввод простых значений. Модель оперирует индексами видимых строк. */
 public final class DecisionTable extends JBTable {
     private final MigrationTableModel sheet;
@@ -63,7 +65,7 @@ public final class DecisionTable extends JBTable {
     }
 
     /** {@return модель с координатами строк после применения текущих фильтров} */
-    MigrationTableModel sheet() { return sheet; }
+    public MigrationTableModel sheet() { return sheet; }
 
     /** {@return нужно ли разворачивать компактную кнопку выбора под указателем мыши} */
     boolean hovered(int row, int column) { return input != null && input.hovered(row, column); }
@@ -83,13 +85,13 @@ public final class DecisionTable extends JBTable {
 
     /** Перемещает фокус между незаполненными целями, минуя уже заданные значения и строки автоматики. */
     void nextPending(int step) {
-        int targetCount = getColumnCount() - MigrationTableModel.FIRST_TARGET;
+        int targetCount = getColumnCount() - FIRST_TARGET;
         int cellCount = getRowCount() * targetCount;
-        int index = getSelectedRow() * targetCount + Math.max(0, getSelectedColumn() - MigrationTableModel.FIRST_TARGET);
+        int index = getSelectedRow() * targetCount + Math.max(0, getSelectedColumn() - FIRST_TARGET);
         for (int i = 0; i < cellCount; i++) {
             index = Math.floorMod(index + step, cellCount);
             int row = index / targetCount;
-            int column = MigrationTableModel.FIRST_TARGET + index % targetCount;
+            int column = FIRST_TARGET + index % targetCount;
             DecisionCell cell = sheet.cell(row, column);
             if (cell != null && cell.pending()) {
                 select(row, column);
@@ -133,7 +135,8 @@ public final class DecisionTable extends JBTable {
         if (cell.existing() != null) return context + "  ·  " + cell.caption() + "  ·  Enter — изменить";
         if (cell.removal()) return context + "  ·  " + cell.change().path() + "  ·  " + cell.caption() + "  ·  Enter — выбор";
         if (cell.change() == null) return context + "  ·  Только чтение  ·  " + cell.value();
-        return context + "  ·  " + (cell.pending() ? "Двойной щелчок — взять из эталона" : cell.caption()) + "  ·  Меню — Shift+F10";
+        String hint = cell.pending() ? "Двойной щелчок — взять из эталона" : cell.caption();
+        return context + "  ·  " + hint + "  ·  Меню — Shift+F10";
     }
 
     /** Выделяет ячейку и показывает её целиком даже после горизонтальной прокрутки к дальней цели. */
@@ -143,9 +146,7 @@ public final class DecisionTable extends JBTable {
     }
 
     /** Возвращает текущую запись с учётом поиска и фильтра. */
-    public ParameterRow row() {
-        return sheet.row(getSelectedRow());
-    }
+    public ParameterRow row() { return sheet.row(getSelectedRow()); }
 
     /** Переходит к нужному ключу того же файла и контура, не смешивая одинаковые имена разных каталогов. */
     public boolean goTo(ComparedFile file, String key, int column) {
@@ -165,7 +166,7 @@ public final class DecisionTable extends JBTable {
         ParameterRow row = sheet.row(getSelectedRow());
         if (row == null || row.cells().isEmpty()) return null;
         int column = getSelectedColumn();
-        return row.cells().get(column < MigrationTableModel.FIRST_TARGET ? row.preferred() : column - MigrationTableModel.FIRST_TARGET);
+        return row.cells().get(column < FIRST_TARGET ? row.preferred() : column - FIRST_TARGET);
     }
 
     /** Синхронизирует кнопки и diff только после восстановления выбора в обновлённой таблице. */
@@ -186,7 +187,7 @@ public final class DecisionTable extends JBTable {
             if (next >= 0) {
                 ParameterRow row = sheet.row(next);
                 if (advance || column < 0 || !row.sameParameter(previous))
-                    column = MigrationTableModel.FIRST_TARGET + row.preferred();
+                    column = FIRST_TARGET + row.preferred();
                 select(next, column);
             }
         } finally {
@@ -202,7 +203,7 @@ public final class DecisionTable extends JBTable {
             ParameterRow row = sheet.row(i);
             int position = row.file().targets().indexOf(target);
             if (position >= 0 && row.cells().get(position).change() != null) {
-                select(i, MigrationTableModel.FIRST_TARGET + position);
+                select(i, FIRST_TARGET + position);
                 return;
             }
         }

@@ -12,13 +12,11 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import static dev.configpassage.core.enums.ArrayRemoval.*;
+import static dev.configpassage.core.migration.MigrationFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Проверяет общие правила удаления для очереди файлов, таблицы и вложенных документов. */
 class ArrayRemovalTest {
-    private static final Runnable CHECK = () -> {};
-    private static final Decision TAKE = new Decision(Choice.REFERENCE);
-
     /** Строит план отдельного файла с явным правилом проекта. */
     private static MigrationPlan plan(String reference, String target, ArrayRemoval removal) {
         return new MigrationPlan(reference, target, "TODO", AdditionMode.BLOCKS, removal, CHECK);
@@ -68,13 +66,30 @@ class ArrayRemovalTest {
             MigrationPlan plan = plan(reference, target, removal);
             assertEquals(List.of("$.roles[+2]"), plan.changes().stream().map(Change::path).toList());
             assertEquals(1, plan.preview(Map.of(), false, CHECK).unresolved());
-            Map<String, Decision> selected = Map.of("$.roles[+2]", TAKE);
+            Map<String, Decision> selected = Map.of("$.roles[+2]", TAKE_REFERENCE);
             String ordered = plan.preview(selected, true, CHECK).text();
             String original = plan.preview(selected, false, CHECK).text();
             assertEquals(removal == AUTO ? "roles: [a, b, new]\n" : "roles: [a, local, b, new]\n", ordered);
             assertEquals(removal == AUTO ? "roles: [b, a, new]\n" : "roles: [b, local, a, new]\n", original);
             assertFalse(plan(reference, ordered, removal).needsMigration(true));
             assertFalse(plan(reference, original, removal).needsMigration(false));
+        }
+    }
+
+    /** Повторная миграция после добавления дубликата не должна удалять порт целевого контура. */
+    @Test
+    void repeatedMigrationKeepsLocalPortBeforeDuplicate() {
+        for (String reference : List.of("ports: [80, 80]", "ports: [[80, 80], [443]]")) {
+            for (ArrayRemoval removal : ArrayRemoval.values()) {
+                MigrationPlan first = plan(reference, reference.replace("80, 80", "8080"), removal);
+                assertEquals(1, first.changes().size());
+                String path = first.changes().getFirst().path();
+                String migrated = first.preview(Map.of(path, TAKE_REFERENCE), true, CHECK).text();
+                assertEquals(reference.replace("80, 80", "8080, 80"), migrated);
+                MigrationPlan next = plan(reference, migrated, removal);
+                assertFalse(next.needsMigration(true), migrated);
+                assertEquals(migrated, next.preview(Map.of(), true, CHECK).text());
+            }
         }
     }
 
@@ -86,7 +101,7 @@ class ArrayRemovalTest {
         for (ArrayRemoval mode : List.of(AUTO, KEEP)) {
             MigrationPlan plan = new MigrationPlan(reference, target, "TODO", AdditionMode.KEYS, mode, CHECK);
             Decision stale = new Decision(mode == AUTO ? Choice.KEEP : Choice.DELETE);
-            Preview result = plan.preview(Map.of("$.ports[1]", stale, "$.new.one", TAKE), true, CHECK);
+            Preview result = plan.preview(Map.of("$.ports[1]", stale, "$.new.one", TAKE_REFERENCE), true, CHECK);
             assertEquals(1, result.unresolved());
             assertEquals(mode == KEEP, result.text().contains("81"));
 

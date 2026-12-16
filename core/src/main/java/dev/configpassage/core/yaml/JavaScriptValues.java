@@ -64,14 +64,10 @@ public final class JavaScriptValues {
     }
 
     /** {@return корень сравниваемых данных} */
-    public Node root() {
-        return root;
-    }
+    public Node root() { return root; }
 
     /** {@return смещение сразу за закрывающей скобкой, в символах UTF-16} */
-    public int length() {
-        return root.end;
-    }
+    public int length() { return root.end; }
 
     /** Сохраняет типы, точную запись числа и диапазон для повторного использования неизменённых поддеревьев. */
     private Node readNode(JsonParser parser, Runnable check) throws IOException {

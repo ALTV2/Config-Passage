@@ -14,7 +14,5 @@ import java.util.Map;
  */
 public record EnvironmentFile(String relativePath, Path reference, Map<String, Path> targets) {
     /** Фиксирует найденные цели в порядке выбора пользователя. */
-    public EnvironmentFile {
-        targets = Collections.unmodifiableMap(new LinkedHashMap<>(targets));
-    }
+    public EnvironmentFile { targets = Collections.unmodifiableMap(new LinkedHashMap<>(targets)); }
 }

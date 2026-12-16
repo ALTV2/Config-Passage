@@ -4,12 +4,12 @@ import dev.configpassage.core.migration.MigrationPlan.ChangeDiff;
 import dev.configpassage.core.migration.MigrationPlan.Decision;
 import org.junit.jupiter.api.Test;
 
-import static dev.configpassage.core.enums.Choice.*;
+import static dev.configpassage.core.enums.Choice.CUSTOM;
+import static dev.configpassage.core.migration.MigrationFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Проверяет текст обеих сторон сравнения одного параметра, включая родителей из встроенных YAML. */
 class ChangeDiffTest {
-    private static final Runnable CHECK = () -> {};
     private static final String BURST = "$.data[\"runtime.yaml\"].plugins[\"rules.yaml\"].routing.limits.burst";
     private static final String ANCESTORS = """
             data:
@@ -28,9 +28,9 @@ class ChangeDiffTest {
         MigrationPlan plan = new MigrationPlan(reference, target, "TEAM MOCK", CHECK);
 
         assertBurst(plan.previewChange(BURST, null, true, CHECK), "18");
-        assertBurst(plan.previewChange(BURST, new Decision(REFERENCE), true, CHECK), "18");
+        assertBurst(plan.previewChange(BURST, TAKE_REFERENCE, true, CHECK), "18");
         assertBurst(plan.previewChange(BURST, new Decision(CUSTOM, "42"), true, CHECK), "42");
-        assertBurst(plan.previewChange(BURST, new Decision(PLACEHOLDER), false, CHECK), "TEAM MOCK");
+        assertBurst(plan.previewChange(BURST, USE_PLACEHOLDER, false, CHECK), "TEAM MOCK");
     }
 
     /** Если удалить одну добавленную строку, оба редактора должны показывать один и тот же YAML. */

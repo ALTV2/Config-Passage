@@ -5,14 +5,14 @@ import dev.configpassage.core.enums.Choice;
 import dev.configpassage.idea.ui.table.model.DecisionCell;
 import java.awt.Cursor;
 import java.awt.Rectangle;
-import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import javax.swing.AbstractAction;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+
+import static dev.configpassage.idea.ui.support.DialogControls.keyAction;
 
 /**
  * Команды мыши и клавиатуры для одной таблицы.
@@ -53,13 +53,10 @@ final class TableInput extends MouseAdapter {
     /** Отделяет регистрацию сочетания Swing от действия над выбранным параметром. */
     private void bind(KeyStroke key, String name, Runnable command) {
         table.getInputMap().put(key, name);
-        table.getActionMap().put(name, new AbstractAction() {
-            /** Выполняет команду в потоке событий открытого окна. */
-            @Override public void actionPerformed(ActionEvent event) {
-                cancelMenu();
-                command.run();
-            }
-        });
+        table.getActionMap().put(name, keyAction(() -> {
+            cancelMenu();
+            command.run();
+        }));
     }
 
     /** Начинает ввод в ячейке или открывает полноценный редактор для составного значения. */
@@ -78,9 +75,7 @@ final class TableInput extends MouseAdapter {
     }
 
     /** Передаёт в меню действующие строку и контур непосредственно перед открытием. */
-    private void showMenu() {
-        menu.show(table, table.row(), table.cell());
-    }
+    private void showMenu() { menu.show(table, table.row(), table.cell()); }
 
     /** Указывает, где доступны меню, быстрый выбор или переход к родительской ветке. */
     @Override public void mouseMoved(MouseEvent event) {
@@ -160,7 +155,5 @@ final class TableInput extends MouseAdapter {
     }
 
     /** {@return находится ли указатель над указанной ячейкой видимой области} */
-    boolean hovered(int row, int column) {
-        return row == hoverRow && column == hoverColumn;
-    }
+    boolean hovered(int row, int column) { return row == hoverRow && column == hoverColumn; }
 }

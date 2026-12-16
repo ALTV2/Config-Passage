@@ -51,6 +51,42 @@ class YamlDocumentTest {
         assertEquals(" соседнее значение", entries.get("next").value().inline.getValue());
     }
 
+    /** У литерала с табуляцией и явным ключом восстанавливаются и тело, и комментарий заголовка. */
+    @Test
+    void restoresBodyAndHeaderAtTheSameIndex() {
+        String key = "k".repeat(1100);
+        String yaml = "? " + key + "\n: |- # скрипт\n  a\tb\n  c \nnext: done # сосед\n";
+        String result = YamlLayout.render(parse(yaml).root, () -> {}, true);
+        Map<String, YamlKeys.Entry> values = YamlKeys.entries(parse(result).root);
+
+        assertEquals("a\tb\nc ", values.get(key).value().value);
+        assertEquals(" скрипт", values.get(key).value().inline.getValue());
+        assertEquals(" сосед", values.get("next").value().inline.getValue());
+    }
+
+    /** Заголовок скаляра в списке не должен перезаписывать комментарий предыдущего элемента. */
+    @Test
+    void preservesBlockHeadersInListsAndAtRoot() {
+        String yaml = "- old # первый\n- |- # второй\n  text\n- >- # третий\n  folded\n";
+        String result = YamlLayout.render(parse(yaml).root, () -> {}, true);
+        assertEquals(yaml.stripTrailing(), result);
+        assertEquals("|- # корень\n  text", YamlLayout.render(parse("|- # корень\n  text").root, () -> {}, true));
+    }
+
+    /** Из-за табуляции эмиттер заменяет > на кавычки. Второй проход обязан сохранить пояснение. */
+    @Test
+    void keepsRootCommentAfterQuotingFoldedText() {
+        String marked = "plain # значение\n... # документ\n";
+        assertEquals("plain # значение", YamlLayout.render(parse(marked).root, () -> {}, true));
+        assertEquals("key: plain # значение", YamlLayout.render(parse("key: " + marked).root, () -> {}, true));
+        String yaml = ">- # описание\n  first\tsecond\n";
+        for (int pass = 0; pass < 2; pass++) {
+            yaml = YamlLayout.render(parse(yaml).root, () -> {}, true);
+            assertTrue(yaml.endsWith(" # описание"), yaml);
+            assertEquals("first\tsecond", parse(yaml).root.value);
+        }
+    }
+
     /** Дубликат сравнивается по строковому значению, диагностика показывает строки обоих ключей. */
     @Test
     void reportsDuplicatesAndMalformedYaml() {

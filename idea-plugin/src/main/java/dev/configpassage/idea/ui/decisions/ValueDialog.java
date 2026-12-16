@@ -40,7 +40,7 @@ public final class ValueDialog extends DialogWrapper {
      */
     public static Optional<Decision> choose(Project project, Change change, Choice choice,
                                             Decision previous, boolean shared) {
-        if (change.removal() != DecisionButtons.REMOVAL.contains(choice) || change.removal() && shared)
+        if (change.removal() != ChoiceText.REMOVALS.contains(choice) || change.removal() && shared)
             return Optional.empty();
         if (choice != Choice.CUSTOM) return Optional.of(new Decision(choice));
 
@@ -82,8 +82,7 @@ public final class ValueDialog extends DialogWrapper {
     }
 
     /** Принимает текст литерала сразу, а для обычного значения сначала проверяет синтаксис YAML в фоне. */
-    @Override
-    protected void doOKAction() {
+    @Override protected void doOKAction() {
         if (change.literalText()) {
             close(OK_EXIT_CODE);
             return;
@@ -105,14 +104,10 @@ public final class ValueDialog extends DialogWrapper {
     }
 
     /** {@return редактор значения с путём параметра от корня эталонного YAML} */
-    @Override
-    protected JComponent createCenterPanel() {
+    @Override protected JComponent createCenterPanel() {
         return withSide(editor.getComponent(), BorderLayout.NORTH, new ReferencePath(change.referencePath()));
     }
 
     /** {@return поле, которое получает клавиатурный фокус при открытии} */
-    @Override
-    public JComponent getPreferredFocusedComponent() {
-        return editor.getContentComponent();
-    }
+    @Override public JComponent getPreferredFocusedComponent() { return editor.getContentComponent(); }
 }

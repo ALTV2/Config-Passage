@@ -30,9 +30,7 @@ public record EditorSnapshot(VirtualFile file, Document document, String text, l
     /** Обновляет файл в VFS и считывает полный документ под блокировкой чтения IDEA. */
     static EditorSnapshot capture(Path path) {
         VirtualFile file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path);
-        if (file == null) {
-            throw new IllegalStateException("Файл отсутствует: " + path);
-        }
+        if (file == null) throw new IllegalStateException("Файл отсутствует: " + path);
 
         BasicFileAttributes disk = attributes(path);
         return ReadAction.nonBlocking(() -> {
@@ -68,12 +66,8 @@ public record EditorSnapshot(VirtualFile file, Document document, String text, l
 
     /** Для изменённой цели проверяет доступность, представимость символов и исходные окончания строк. */
     String writeIssue(String output, boolean changed, String formatIssue) {
-        if (!changed) {
-            return "";
-        }
-        if (!writable()) {
-            return READ_ONLY;
-        }
+        if (!changed) return "";
+        if (!writable()) return READ_ONLY;
 
         String issue = YamlFiles.encodingIssue(charset, output);
         return issue.isEmpty() ? formatIssue : issue;

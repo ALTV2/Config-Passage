@@ -89,14 +89,13 @@ final class DecisionCellRenderer extends JPanel implements TableCellRenderer {
             main.setForeground("—".equals(value) ? MUTED : DANGER);
             main.setText(value);
         } else if (column == 1) {
-            String key = row.label();
-            main.setText(tail(key.startsWith("$.") ? key.substring(2) : key, width, main));
+            main.setText(tail(value.startsWith("$.") ? value.substring(2) : value, width, main));
             if (row.automatic()) main.setForeground(MUTED);
         } else if (column == 2) {
-            main.setText(row.key().equals("$") ? "Файл целиком" : compact(row.reference()));
+            main.setText(row.key().equals("$") ? "Файл целиком" : compact(value));
             main.setForeground(row.automatic() ? MUTED : ACCENT);
         } else {
-            target(cell, row, table instanceof DecisionTable grid && grid.hovered(index, column));
+            target(cell, row, value, table instanceof DecisionTable grid && grid.hovered(index, column));
         }
     }
 
@@ -126,21 +125,12 @@ final class DecisionCellRenderer extends JPanel implements TableCellRenderer {
     }
 
     /** Различает текущее значение, ссылку на родителя, автоматику и явное решение пользователя. */
-    private void target(DecisionCell cell, ParameterRow row, boolean hovered) {
-        String value = cell.value();
+    private void target(DecisionCell cell, ParameterRow row, String value, boolean hovered) {
         main.setText(value.isEmpty() && row.automatic() ? "—" : compact(value));
         if (row.automatic()) {
             main.setForeground("Удаление".equals(value) ? DANGER : MUTED);
-        } else if (cell.removal()) {
-            action.setIcon(AllIcons.General.ChevronDown);
-            detail.setText(cell.caption());
-            if (pending || cell.decision().choice() == Choice.DELETE) detail.setForeground(DANGER);
-            text.add(detail);
-        } else if (cell.ownerKey() != null) {
-            main.setForeground(ACCENT);
-            detail.setText(cell.caption());
-            text.add(detail);
-            action.setIcon(AllIcons.General.ArrowUp);
+        } else if (cell.removal() || cell.owner() != null) {
+            showContext(cell);
         } else if (cell.existing() != null && cell.decision() == null) {
             main.setForeground(hovered ? ACCENT : MUTED);
             action.setIcon(AllIcons.Nodes.Locked);
@@ -150,6 +140,19 @@ final class DecisionCellRenderer extends JPanel implements TableCellRenderer {
             action.setIcon(AllIcons.General.ChevronDown);
             if (pending) showPending(cell, row, hovered);
             else showDecision(cell, row, value);
+        }
+    }
+
+    /** Второй строкой показываем решение об удалении или ссылку на заменяемую родительскую ветку. */
+    private void showContext(DecisionCell cell) {
+        detail.setText(cell.caption());
+        text.add(detail);
+        if (cell.removal()) {
+            action.setIcon(AllIcons.General.ChevronDown);
+            if (pending || cell.decision().choice() == Choice.DELETE) detail.setForeground(DANGER);
+        } else {
+            main.setForeground(ACCENT);
+            action.setIcon(AllIcons.General.ArrowUp);
         }
     }
 

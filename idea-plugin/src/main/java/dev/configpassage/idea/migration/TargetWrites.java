@@ -15,8 +15,14 @@ import java.util.List;
 
 /** Журнал одной команды записи. Хранит исходные буферы и созданные этой командой файлы и папки для отката. */
 final class TargetWrites {
-    private final List<EditorSnapshot> edited = new ArrayList<>();
-    private final List<VirtualFile> created = new ArrayList<>();
+    /** Одна обратная операция для документа, нового файла или созданной папки. */
+    @FunctionalInterface
+    private interface Undo {
+        /** Восстанавливает состояние, которое было до соответствующей операции записи. */
+        void restore() throws IOException;
+    }
+
+    private final List<Undo> history = new ArrayList<>();
 
     /** Записывает подготовленные изменения. Ошибка в любом сервисе отменяет всю выполненную часть команды. */
     void applyAll(List<ComparedPair.Result> updates) {
@@ -38,22 +44,22 @@ final class TargetWrites {
         EditorSnapshot target = pair.target();
         if (target == null) {
             createFile(pair, text);
-        } else {
-            edited.add(target);
-            target.document().setText(text);
+            return;
         }
+        history.add(() -> {
+            if (!target.document().getText().equals(target.text())) target.document().setText(target.text());
+        });
+        target.document().setText(text);
     }
 
     /** Создаёт локальный файл и переносит из эталона кодировку, BOM и соглашение об окончаниях строк. */
     private void createFile(ComparedPair pair, String text) throws IOException {
         Path path = pair.path();
         VirtualFile parent = prepareDirectory(path);
-        if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
-            throw new FileAlreadyExistsException(path.toString());
-        }
+        if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(path.toString());
 
         VirtualFile file = parent.createChildData(this, path.getFileName().toString());
-        created.add(file);
+        remember(file);
         VirtualFile source = pair.reference().file();
         file.setCharset(pair.reference().charset());
         file.setBOM(source.getBOM());
@@ -66,35 +72,27 @@ final class TargetWrites {
     private VirtualFile prepareDirectory(Path file) throws IOException {
         Path existing = YamlFiles.existingParent(file);
         VirtualFile directory = existing == null ? null : LocalFileSystem.getInstance().findFileByNioFile(existing);
-        if (directory == null || !directory.isDirectory()) {
-            throw new NoSuchFileException(file.getParent().toString());
-        }
-        if (!existing.equals(file.getParent())) {
-            for (Path name : existing.relativize(file.getParent())) {
-                directory = directory.createChildDirectory(this, name.toString());
-                created.add(directory);
-            }
+        if (directory == null || !directory.isDirectory()) throw new NoSuchFileException(file.getParent().toString());
+        if (existing.equals(file.getParent())) return directory;
+        for (Path name : existing.relativize(file.getParent())) {
+            directory = directory.createChildDirectory(this, name.toString());
+            remember(directory);
         }
         return directory;
     }
 
-    /** Возвращает старые тексты и удаляет созданные узлы снизу вверх. Ошибки отката дополняют исходное исключение. */
-    private void rollback(Throwable failure) {
-        for (EditorSnapshot snapshot : edited.reversed()) {
-            try {
-                if (!snapshot.document().getText().equals(snapshot.text())) {
-                    snapshot.document().setText(snapshot.text());
-                }
-            } catch (RuntimeException ex) {
-                failure.addSuppressed(ex);
-            }
-        }
+    /** Регистрирует удаление сразу после создания. Папку с чужими файлами при откате оставляем. */
+    private void remember(VirtualFile file) {
+        history.add(() -> {
+            if (file.isValid() && (!file.isDirectory() || empty(file.toNioPath()))) file.delete(this);
+        });
+    }
 
-        for (VirtualFile file : created.reversed()) {
+    /** Выполняет обратные операции в порядке от последней к первой, сохраняя все ошибки отката. */
+    private void rollback(Throwable failure) {
+        for (Undo step : history.reversed()) {
             try {
-                if (file.isValid() && (!file.isDirectory() || empty(file.toNioPath()))) {
-                    file.delete(this);
-                }
+                step.restore();
             } catch (IOException | RuntimeException ex) {
                 failure.addSuppressed(ex);
             }

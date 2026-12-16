@@ -3,9 +3,9 @@ package dev.configpassage.idea.ui.migration;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.project.Project;
 import com.intellij.ui.OnePixelSplitter;
-import dev.configpassage.core.migration.MigrationPlan;
 import dev.configpassage.core.migration.MigrationPlan.Change;
 import dev.configpassage.core.migration.MigrationPlan.Decision;
+import dev.configpassage.core.migration.MigrationPlan;
 import dev.configpassage.idea.migration.ComparedPair;
 import dev.configpassage.idea.ui.decisions.DecisionPanel;
 import dev.configpassage.idea.ui.decisions.FileDecisions;
@@ -95,7 +95,7 @@ final class TargetPanel extends JPanel {
     private JPanel sourceHeader() {
         JPanel header = new JPanel(new BorderLayout(8, 0));
         header.add(heading);
-        if (pair.fields() != null && pair.fields().changes().stream().anyMatch(c -> !c.path().equals("$"))) {
+        if (pair.canExpand()) {
             fields.setToolTipText("Заполнить новый файл из эталона и изменить отдельные поля");
             fields.addActionListener(event -> switchMode());
             header.add(fields, BorderLayout.EAST);
@@ -104,9 +104,7 @@ final class TargetPanel extends JPanel {
     }
 
     /** Возвращает клавиатуру к списку при явном переходе на этот контур. */
-    void focusChoices() {
-        choices.focusSelection();
-    }
+    void focusChoices() { choices.focusSelection(); }
 
     /** Восстанавливает решения только для той же версии эталона и цели. */
     void open(Draft saved) {
@@ -132,14 +130,12 @@ final class TargetPanel extends JPanel {
         result = null;
         boolean editing = fields.isSelected();
         heading.setText(editing ? "Поля нового файла" : pair.target() == null ? "Новый файл" : "Изменения");
-        choices.reset((editing ? pair.fields() : pair.plan()).changes(), saved, editing);
+        choices.reset(plan().changes(), saved, editing);
         preview();
     }
 
     /** {@return версия целевого документа или −1, если файл ещё предстоит создать} */
-    private long targetStamp() {
-        return pair.target() == null ? -1 : pair.target().stamp();
-    }
+    private long targetStamp() { return pair.target() == null ? -1 : pair.target().stamp(); }
 
     /** {@return черновик для возврата к этому файлу} */
     Draft draft() {
@@ -153,10 +149,9 @@ final class TargetPanel extends JPanel {
         error = "";
         refreshPreview();
 
-        Map<String, Decision> decisions = choices.decisions();
+        ComparedPair.Draft draft = new ComparedPair.Draft(pair, plan(), choices.decisions(), Map.of());
         boolean ordered = reorder.getAsBoolean();
-        boolean byField = fields.isSelected();
-        calculation.start(check -> pair.preview(byField, decisions, ordered, check), ready -> {
+        calculation.start(check -> draft.preview(ordered, check), ready -> {
             result = ready;
             error = ready.issue();
             if (diff.fullFile()) showDiff(null);
@@ -183,21 +178,19 @@ final class TargetPanel extends JPanel {
         } else if (result != null && pair.target() == null && result.preview().skipped()) {
             diff.message(result.preview().unresolved() == 0 ? "Создание файла пропущено" : "Файл пока не будет создан");
         } else if (result != null) {
-            String original = pair.target() == null ? "" : pair.target().text();
-            diff.showResult(original, result.preview().text());
+            diff.showResult(pair.original(), result.preview().text());
         } else {
             diff.message(error.isEmpty() ? "Подготовка предпросмотра…" : error);
         }
     }
 
-    /** Сравнивает выбранную ветку отдельно от расчёта всего файла, в том числе при ручном вводе и смене порядка. */
+    /** {@return выбранный план для списка решений, полного результата и локального сравнения} */
+    private MigrationPlan plan() { return fields.isSelected() ? pair.fields() : pair.plan(); }
+
+    /** В копии показываем эталон слева, а существующий файл сравниваем с текущей целью. */
     private void showChange(Change change) {
-        boolean copy = fields.isSelected();
-        MigrationPlan plan = copy ? pair.fields() : pair.plan();
-        Decision decision = choices.decision(change);
-        boolean ordered = reorder.getAsBoolean();
-        String before = copy ? "Копия эталона" : "Текущая цель";
-        diff.showParameter(plan, change, decision, ordered, before);
+        String before = fields.isSelected() ? "Копия эталона" : "Текущая цель";
+        diff.showParameter(plan(), change, choices.decision(change), reorder.getAsBoolean(), before);
     }
 
     /** {@return есть ли ошибка или открытые решения, к которым можно перейти с готовой вкладки} */
@@ -211,9 +204,7 @@ final class TargetPanel extends JPanel {
     }
 
     /** {@return последний предпросмотр, использованный для общей команды записи} */
-    ComparedPair.Result result() {
-        return result;
-    }
+    ComparedPair.Result result() { return result; }
 
     /** {@return короткое состояние контура для подписи вкладки} */
     String status() {
@@ -226,7 +217,5 @@ final class TargetPanel extends JPanel {
     }
 
     /** {@return причина блокировки записи, если она есть} */
-    String error() {
-        return error;
-    }
+    String error() { return error; }
 }

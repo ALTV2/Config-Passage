@@ -28,6 +28,20 @@ class SequenceAlignmentTest {
     void preservesDuplicateOccurrencesAndTypes() {
         assertLinks("[1, '1', 1, 1]", "['1', 1, 1]", 1, 0, 2, -1);
         assertLinks("[null, [a, b], {b: 2, a: 1}]", "[{a: 1, b: 2}, null, [a, b]]", 1, 2, 0);
+        assertLinks("[a, a, b]", "[b, a, a]", 1, 2, 0);
+        assertLinks("[a, a, b, c]", "[b, a, a, d]", 1, 2, 0, -1);
+        assertLinks("[{id: a}, {id: a}]", "[{id: b}, {id: a}]", 1, -1);
+    }
+
+    /** Совпавший повтор уже на месте. Он не должен вытеснять локальное значение предыдущего элемента. */
+    @Test
+    void preservesLocalValuesNextToStationaryDuplicates() {
+        assertLinks("[80, 80]", "[8080, 80]", 0, 1);
+        assertLinks("[8080, 80]", "[80, 80]", 0, 1);
+        assertLinks("[{id: a, p: 1}, c, c]", "[{id: a, p: 2}, a, c]", 0, 1, 2);
+        assertLinks("[{opts: f}, a, {opts: f}]", "[{opts: g}, a, {opts: f}]", 0, 1, 2);
+        assertLinks("[80, 80, 90, 90]", "[8080, 80, 9090, 90]", 0, 1, 2, 3);
+        assertLinks("[[80], [80]]", "[[8080], [80]]", 0, 1);
     }
 
     /** У соседних совпадений отличающийся элемент сопоставляется по позиции, остальные остаются новыми. */

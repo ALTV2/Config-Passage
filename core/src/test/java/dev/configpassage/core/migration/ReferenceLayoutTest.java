@@ -8,17 +8,16 @@ import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
+import static dev.configpassage.core.migration.MigrationFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Проверяет точное оформление и отсутствие повторной записи при следующем сравнении. */
 class ReferenceLayoutTest {
-    private static final Runnable CHECK = () -> {};
-
     /** Дополняет цель, затем заново читает полученный текст без переноса решений между запусками. */
     private static void migrate(String reference, String target, String expected) {
         MigrationPlan plan = new MigrationPlan(reference, target, "TODO", AdditionMode.KEYS, CHECK);
         Map<String, Decision> choices = new HashMap<>();
-        for (Change change : plan.changes()) choices.put(change.path(), new Decision(Choice.REFERENCE));
+        for (Change change : plan.changes()) choices.put(change.path(), TAKE_REFERENCE);
         assertTrue(plan.needsMigration(true));
         String result = plan.preview(choices, true, CHECK).text();
         assertEquals(expected, result);
@@ -95,7 +94,7 @@ class ReferenceLayoutTest {
     @Test
     void skipsMissingSiblingsWithoutLeavingHoles() {
         MigrationPlan plan = new MigrationPlan("a: 1\n\nskip: 2\n\n\nlast: 3\n", "a: 9\n", CHECK);
-        String partial = plan.preview(Map.of("$.last", new Decision(Choice.REFERENCE)), true, CHECK).text();
+        String partial = plan.preview(Map.of("$.last", TAKE_REFERENCE), true, CHECK).text();
         assertEquals("a: 9\n\n\nlast: 3\n", partial);
     }
 

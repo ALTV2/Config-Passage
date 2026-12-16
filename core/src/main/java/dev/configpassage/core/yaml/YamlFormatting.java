@@ -14,8 +14,10 @@ import java.util.List;
  * дефисы и двоеточия внутри текста не трактуются как разметка. Содержимое литерала сдвигается целиком.
  */
 final class YamlFormatting {
+    /** Желаемое и напечатанное поддеревья вместе со сдвигом относительно исходного отступа. */
     private record Visit(Node desired, Node printed, int shift) {}
 
+    /** Замена диапазона исходного текста. Смещения остаются прежними до общей сборки результата. */
     private record Edit(int start, int end, String replacement) {}
 
     private final String text;
@@ -61,18 +63,24 @@ final class YamlFormatting {
                 mark(printed.entryLine, visit.shift, i == 0 ? 0 : desired.spacing.blanks());
                 if (!list) continue;
             }
-            int delta = difference(desired.spacing, printed.spacing);
-            if (printed.blockScalar()) {
-                body(printed, visit.shift, delta);
-            } else if (printed.flow) {
-                pending.push(new Visit(desired, printed, visit.shift));
-            } else if (!printed.children.isEmpty()) {
-                int shift = visit.shift + delta;
-                if (list) afterDash(printed, desired.spacing, shift, delta);
-                else mark(printed.entryLine, shift, desired.spacing.blanks());
-                pending.push(new Visit(desired, printed, shift));
-            }
+            value(desired, printed, visit.shift, list);
         }
+    }
+
+    /** Значение литерала сдвигаем целиком. Для коллекции передаём новый отступ всем потомкам. */
+    private void value(Node desired, Node printed, int parentShift, boolean list) {
+        int delta = difference(desired.spacing, printed.spacing);
+        if (printed.blockScalar()) {
+            body(printed, parentShift, delta);
+            return;
+        }
+        if (printed.children.isEmpty()) return;
+        int shift = printed.flow ? parentShift : parentShift + delta;
+        if (!printed.flow) {
+            if (list) afterDash(printed, desired.spacing, shift, delta);
+            else mark(printed.entryLine, shift, desired.spacing.blanks());
+        }
+        pending.push(new Visit(desired, printed, shift));
     }
 
     /** Внутри скобок переводит строку только на границе токенов, включая закрывающую скобку. */

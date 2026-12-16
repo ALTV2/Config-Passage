@@ -3,6 +3,7 @@ package dev.configpassage.idea.ui.table;
 import com.intellij.icons.AllIcons;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.project.Project;
+import com.intellij.ui.DocumentAdapter;
 import com.intellij.ui.OnePixelSplitter;
 import com.intellij.ui.SearchTextField;
 import com.intellij.ui.components.JBTextField;
@@ -11,6 +12,7 @@ import dev.configpassage.idea.ui.support.WindowSizeButton;
 import dev.configpassage.idea.ui.table.grid.DecisionTable;
 import dev.configpassage.idea.ui.table.grid.TableColors;
 import dev.configpassage.idea.ui.table.grid.TableScrollPane;
+import dev.configpassage.idea.ui.table.model.ComparedFile;
 import dev.configpassage.idea.ui.table.model.DecisionCell;
 import dev.configpassage.idea.ui.table.model.MigrationTableModel;
 import dev.configpassage.idea.ui.table.model.ParameterRow;
@@ -24,13 +26,15 @@ import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
+import javax.swing.event.DocumentEvent;
 
+import static dev.configpassage.idea.ui.support.DialogControls.row;
 import static dev.configpassage.idea.ui.support.DialogControls.withSide;
 
 /** Единая таблица файлов. Сначала показывает параметр выбранной ячейки. Предпросмотр можно свернуть. */
 final class MigrationTablePanel extends JPanel {
     private final SearchTextField query = new SearchTextField(false);
-    final JBTextField search = query.getTextEditor();
+    private final JBTextField search = query.getTextEditor();
     final JCheckBox pending = new JCheckBox("Только нерешённые", true);
     final WindowSizeButton sizeButton = new WindowSizeButton();
     final JCheckBox reorder = new JCheckBox("Порядок как в эталоне", true);
@@ -62,11 +66,69 @@ final class MigrationTablePanel extends JPanel {
     private JPanel toolbar() {
         search.getEmptyText().setText("Файл, папка или ключ");
         search.getAccessibleContext().setAccessibleName("Поиск в таблице");
-        JPanel filters = new JPanel(new FlowLayout(FlowLayout.LEADING, JBUI.scale(12), 0));
-        filters.add(pending);
-        filters.add(reorder);
-
+        search.getDocument().addDocumentListener(new DocumentAdapter() {
+            /** Перестраивает только список видимых строк. */
+            @Override protected void textChanged(DocumentEvent event) { filter(false); }
+        });
+        pending.addActionListener(event -> filter(true));
+        JPanel filters = row(new FlowLayout(FlowLayout.LEADING, JBUI.scale(12), 0), pending, reorder);
         return withSide(withSide(query, BorderLayout.EAST, filters), BorderLayout.EAST, previewModes());
+    }
+
+    /** Пока меняется набор снимков, старые строки и фильтры не должны принимать ввод. */
+    void setLoading(boolean loading) {
+        reload.setVisible(false);
+        pending.setEnabled(!loading);
+        reorder.setEnabled(!loading);
+        search.setEnabled(!loading);
+        table.setEnabled(!loading);
+        if (loading) message("Сравнение файлов всех контуров…", true);
+    }
+
+    /** После ошибки сканирования данные недоступны до повторного чтения. */
+    void showScanError() {
+        filter(false);
+        reorder.setEnabled(false);
+        pending.setEnabled(false);
+    }
+
+    /** Возвращает решённые строки после последнего выбора и обновляет доступность поиска. */
+    void refreshFilters(boolean advance) {
+        reload.setVisible(false);
+        search.setEnabled(!table.sheet().isEmpty());
+        boolean complete = table.sheet().progress().remaining() == 0;
+        if (complete) pending.setSelected(false);
+        pending.setEnabled(!complete);
+        filter(advance && pending.isSelected());
+    }
+
+    /** Возвращает фокус к тому же контуру после перехода от копирования файла к заполнению полей. */
+    void selectTarget(DecisionCell cell) {
+        if (table.getRowCount() == 0) search.setText("");
+        table.selectTarget(cell.target());
+    }
+
+    /** Фильтры не ограничивают итоговый пакет, даже когда поиск скрыл все строки. */
+    private void filter(boolean advance) {
+        if (!table.isEnabled()) return;
+        table.filter(search.getText(), pending.isSelected(), advance);
+        table.getEmptyText().setText(table.sheet().isEmpty() ? "Локальные значения сохраняются"
+                : "Нет совпадений. Измените поиск или фильтр.");
+    }
+
+    /** Раскрывает скрытое фильтрами решение, если дочернее поле входит в новую ветку или в целый файл. */
+    void goToParent() {
+        DecisionCell cell = table.cell();
+        if (cell == null || cell.ownerKey() == null) return;
+        ComparedFile file = table.row().file();
+        int column = MigrationTableModel.FIRST_TARGET + file.targets().indexOf(cell.target());
+        if (table.goTo(file, cell.ownerKey(), column)) return;
+        if (cell.governing().decision() != null) pending.setSelected(false);
+        filter(false);
+        if (!table.goTo(file, cell.ownerKey(), column)) {
+            search.setText("");
+            table.goTo(file, cell.ownerKey(), column);
+        }
     }
 
     /** Обе кнопки могут быть отпущены одновременно, чтобы отдать всё пространство таблице. */
@@ -75,9 +137,7 @@ final class MigrationTablePanel extends JPanel {
         full.setToolTipText("Сравнить текущий файл с результатом выбранных решений. Нажмите ещё раз, чтобы скрыть.");
         fragment.addActionListener(event -> toggle(full));
         full.addActionListener(event -> toggle(fragment));
-        JPanel modes = new JPanel(new GridLayout(1, 2));
-        modes.add(fragment);
-        modes.add(full);
+        JPanel modes = row(new GridLayout(1, 2), fragment, full);
         JLabel comparison = new JLabel("Сравнить", AllIcons.Actions.Diff, JLabel.LEADING);
         comparison.setForeground(TableColors.MUTED);
         return withSide(modes, BorderLayout.WEST, comparison);

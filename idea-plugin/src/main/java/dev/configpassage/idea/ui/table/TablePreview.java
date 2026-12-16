@@ -7,6 +7,7 @@ import dev.configpassage.core.migration.MigrationPlan.Change;
 import dev.configpassage.core.migration.MigrationPlan.ChangeDiff;
 import dev.configpassage.core.migration.MigrationPlan.Decision;
 import dev.configpassage.core.migration.MigrationPlan;
+import dev.configpassage.idea.migration.ComparedPair.Draft;
 import dev.configpassage.idea.ui.migration.PlanView;
 import dev.configpassage.idea.ui.table.model.DecisionCell;
 import dev.configpassage.idea.ui.table.model.ParameterRow;
@@ -26,14 +27,10 @@ final class TablePreview {
     }
 
     /** {@return единственный редактор сравнения для всех строк текущего окна} */
-    JComponent editor() {
-        return diff.editor();
-    }
+    JComponent editor() { return diff.editor(); }
 
     /** При сворачивании освобождает редактор от старого результата и отменяет расчёт фрагмента. */
-    void clear() {
-        diff.message("");
-    }
+    void clear() { diff.message(""); }
 
     /**
      * Для автоматического удаления полей и перестановки показывает весь файл, поскольку отдельного нового поля в такой строке нет.
@@ -71,8 +68,8 @@ final class TablePreview {
 
     /** Для пустого документа без решения показывает гипотетическую копию эталона и прямо указывает это в заголовке. */
     private void showFile(TargetDecisions target, String source, boolean reorder) {
-        TargetDecisions.Draft draft = target.snapshot();
-        String before = target.missingFile() ? "" : draft.pair().target().text();
+        Draft draft = target.snapshot();
+        String before = draft.pair().original();
         boolean incomplete = !target.plan().inheritsReference() && draft.decisions().size() < target.plan().changes().size();
         if (incomplete && target.plan().changes().getFirst().referencePath().equals("$")) {
             diff.showChange(check -> new ChangeDiff(before, draft.pair().reference().text()), source, "Если взять из эталона");

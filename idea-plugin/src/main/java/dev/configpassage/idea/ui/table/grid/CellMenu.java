@@ -1,7 +1,7 @@
 package dev.configpassage.idea.ui.table.grid;
 
 import dev.configpassage.core.enums.Choice;
-import dev.configpassage.idea.ui.decisions.DecisionButtons;
+import dev.configpassage.idea.ui.decisions.ChoiceText;
 import dev.configpassage.idea.ui.table.model.DecisionCell;
 import dev.configpassage.idea.ui.table.model.MigrationTableModel;
 import dev.configpassage.idea.ui.table.model.ParameterRow;
@@ -62,8 +62,8 @@ public record CellMenu(BiConsumer<Choice, Boolean> decide, Runnable reset, Runna
 
     /** Решение для всех затрагивает только незаполненные ячейки этой строки, включая невидимые столбцы. */
     private void choices(JPopupMenu menu, DecisionCell cell, boolean shared) {
-        for (Choice choice : cell.removal() ? DecisionButtons.REMOVAL : DecisionButtons.CHOICES) {
-            JMenuItem action = item(DecisionButtons.label(choice), () -> decide.accept(choice, shared));
+        for (Choice choice : cell.removal() ? ChoiceText.REMOVALS : ChoiceText.ADDITIONS) {
+            JMenuItem action = item(ChoiceText.of(choice).action(), () -> decide.accept(choice, shared));
             if (choice == Choice.PLACEHOLDER) action.setToolTipText("Записать «" + cell.target().plan().placeholder() + "»");
             menu.add(action);
         }

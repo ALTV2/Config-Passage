@@ -23,7 +23,7 @@ final class AnonymousObjects {
     /** Выбирает общие скалярные поля с одинаковыми наборами значений и частотами в обеих группах.
      * Каждое из них должно различать объекты. Для пары нужны хотя бы два таких поля и уникальный кортеж. */
     static void match(Map<Integer, Node> reference, Map<Integer, Node> target, YamlKeys keys,
-                      SequenceAlignment pairs, Runnable check) {
+                      MatchedItems pairs, Runnable check) {
         if (reference.size() < 2 || reference.size() != target.size()) return;
 
         AnonymousObjects left = new AnonymousObjects(reference, keys, check);

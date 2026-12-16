@@ -2,9 +2,6 @@ package dev.configpassage.core.yaml;
 
 import dev.configpassage.core.yaml.YamlDocument.Node;
 import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.NavigableMap;
 import java.util.Set;
 import org.snakeyaml.engine.v2.comments.CommentType;
 import org.snakeyaml.engine.v2.events.CommentEvent;
@@ -27,23 +24,6 @@ final class YamlComments {
         }
 
         return blockCollections;
-    }
-
-    /** Вставляет пояснения после значений явных ключей, которые SnakeYAML пропускает при печати.
-     * Позиции берутся из напечатанного текста. Вставки в обратном порядке сохраняют эти смещения.
-     */
-    static String restoreInline(String yaml, NavigableMap<Integer, CommentEvent> comments, Runnable check) {
-        if (comments.isEmpty()) return yaml;
-        List<Node> nodes = YamlTree.nodes(YamlDocument.parse(yaml, check).root);
-        StringBuilder result = new StringBuilder(yaml);
-
-        for (Map.Entry<Integer, CommentEvent> entry : comments.descendingMap().entrySet()) {
-            Node value = nodes.get(entry.getKey());
-            int end = value.blockScalar() ? YamlLayout.lineEnd(yaml, value.start) : value.end;
-            result.insert(end, " #" + entry.getValue().getValue());
-        }
-
-        return result.toString();
     }
 
     /** Правила переноса и оформления комментариев общие для всех документов. */
