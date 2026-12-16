@@ -131,6 +131,7 @@ public final class DecisionTable extends JBTable {
         if (cell.ownerKey() != null) return context + "  ·  Перейти к " + cell.ownerKey() + "  ·  " + cell.caption();
         if (row.automatic()) return context + "  ·  " + (cell.value().isEmpty() ? "Нет изменений" : cell.value());
         if (cell.existing() != null) return context + "  ·  " + cell.caption() + "  ·  Enter — изменить";
+        if (cell.removal()) return context + "  ·  " + cell.change().path() + "  ·  " + cell.caption() + "  ·  Enter — выбор";
         if (cell.change() == null) return context + "  ·  Только чтение  ·  " + cell.value();
         return context + "  ·  " + (cell.pending() ? "Двойной щелчок — взять из эталона" : cell.caption()) + "  ·  Меню — Shift+F10";
     }

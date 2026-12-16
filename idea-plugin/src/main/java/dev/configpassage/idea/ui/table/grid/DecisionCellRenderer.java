@@ -2,6 +2,7 @@ package dev.configpassage.idea.ui.table.grid;
 
 import com.intellij.icons.AllIcons;
 import com.intellij.util.ui.JBUI;
+import dev.configpassage.core.enums.Choice;
 import dev.configpassage.idea.ui.table.model.DecisionCell;
 import dev.configpassage.idea.ui.table.model.MigrationTableModel;
 import dev.configpassage.idea.ui.table.model.ParameterRow;
@@ -130,6 +131,11 @@ final class DecisionCellRenderer extends JPanel implements TableCellRenderer {
         main.setText(value.isEmpty() && row.automatic() ? "—" : compact(value));
         if (row.automatic()) {
             main.setForeground("Удаление".equals(value) ? DANGER : MUTED);
+        } else if (cell.removal()) {
+            action.setIcon(AllIcons.General.ChevronDown);
+            detail.setText(cell.caption());
+            if (pending || cell.decision().choice() == Choice.DELETE) detail.setForeground(DANGER);
+            text.add(detail);
         } else if (cell.ownerKey() != null) {
             main.setForeground(ACCENT);
             detail.setText(cell.caption());

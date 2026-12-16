@@ -113,7 +113,7 @@ final class YamlPrinter {
     }
 
     /** После |+ или >+ пустая строка может стать частью самого значения. */
-    private static boolean keepsTrailingBreaks(Node node) {
+    static boolean keepsTrailingBreaks(Node node) {
         String value = node.value;
         int lastIndex = value.length() - 1;
         return node.blockScalar() && lastIndex >= 0 && CharConstants.LINEBR.has(value.charAt(lastIndex))

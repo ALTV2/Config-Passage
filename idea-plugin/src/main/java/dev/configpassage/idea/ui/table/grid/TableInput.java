@@ -34,7 +34,10 @@ final class TableInput extends MouseAdapter {
         bind(KeyEvent.VK_TAB, () -> table.nextPending(1));
         bind(KeyStroke.getKeyStroke("shift TAB"), "previousPending", () -> table.nextPending(-1));
         bind(KeyEvent.VK_CONTEXT_MENU, this::showMenu);
-        bind(KeyEvent.VK_SPACE, () -> menu.decide().accept(Choice.REFERENCE, false));
+        bind(KeyEvent.VK_SPACE, () -> {
+            if (table.cell() != null && table.cell().removal()) showMenu();
+            else menu.decide().accept(Choice.REFERENCE, false);
+        });
         bind(KeyEvent.VK_DELETE, menu.reset());
         bind(KeyEvent.VK_BACK_SPACE, menu.reset());
         bind(KeyEvent.VK_ENTER, this::edit);
@@ -65,6 +68,8 @@ final class TableInput extends MouseAdapter {
         if (cell == null) return;
         if (cell.ownerKey() != null) {
             menu.parent().run();
+        } else if (cell.removal()) {
+            showMenu();
         } else if (cell.change() != null || cell.existing() != null) {
             if (cell.inline() && table.editCellAt(table.getSelectedRow(), table.getSelectedColumn()))
                 table.getEditorComponent().requestFocusInWindow();
@@ -120,7 +125,7 @@ final class TableInput extends MouseAdapter {
         boolean left = SwingUtilities.isLeftMouseButton(event);
         if (SwingUtilities.isRightMouseButton(event) || left && actionAt(cell, event)) {
             table.changeSelection(row, column, false, false);
-            if (!left) showMenu();
+            if (!left || cell.removal()) showMenu();
             else if (cell.pending() && event.getClickCount() == 2) menu.decide().accept(Choice.REFERENCE, false);
             else if (cell.pending() && !atArrow(event)) deferMenu(cell);
             else if (cell.ownerKey() != null) menu.parent().run();
@@ -134,7 +139,7 @@ final class TableInput extends MouseAdapter {
     /** У пустого поля доступна вся поверхность, у заполненного — область стрелки или замка справа. */
     private boolean actionAt(DecisionCell cell, MouseEvent event) {
         if (cell == null) return false;
-        if (cell.ownerKey() != null || cell.pending()) return true;
+        if (cell.ownerKey() != null || cell.pending() || cell.removal()) return true;
         if (cell.change() == null && cell.existing() == null) return false;
         return atArrow(event);
     }

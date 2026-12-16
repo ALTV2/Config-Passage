@@ -43,7 +43,7 @@ public record CellMenu(BiConsumer<Choice, Boolean> decide, Runnable reset, Runna
         if (cell.change() == null) return menu;
 
         choices(menu, cell, false);
-        if (row.pending() > (cell.pending() ? 1 : 0)) addShared(menu, cell);
+        if (!cell.removal() && row.pending() > (cell.pending() ? 1 : 0)) addShared(menu, cell);
         if (cell.decision() != null) menu.add(item("Сбросить", reset));
         if (cell.target().canExpand()) {
             menu.addSeparator();
@@ -62,7 +62,7 @@ public record CellMenu(BiConsumer<Choice, Boolean> decide, Runnable reset, Runna
 
     /** Решение для всех затрагивает только незаполненные ячейки этой строки, включая невидимые столбцы. */
     private void choices(JPopupMenu menu, DecisionCell cell, boolean shared) {
-        for (Choice choice : DecisionButtons.CHOICES) {
+        for (Choice choice : cell.removal() ? DecisionButtons.REMOVAL : DecisionButtons.CHOICES) {
             JMenuItem action = item(DecisionButtons.label(choice), () -> decide.accept(choice, shared));
             if (choice == Choice.PLACEHOLDER) action.setToolTipText("Записать «" + cell.target().plan().placeholder() + "»");
             menu.add(action);

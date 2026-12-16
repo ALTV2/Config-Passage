@@ -18,7 +18,7 @@ import javax.swing.event.SwingPropertyChangeSupport;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Хранит YAML с корнями контуров, исключениями и текстом заглушки в настройках проекта.
+ * Хранит YAML с корнями контуров, исключениями, текстом заглушки и правилом удаления из массивов.
  * Направление и вид миграции запоминаются в личном рабочем пространстве пользователя.
  */
 @Service(Service.Level.PROJECT)
@@ -33,6 +33,7 @@ public final class EnvironmentSettings implements PersistentStateComponent<Envir
                   test: test
                   prod: prod
                 placeholder: "%s"
+                arrayRemoval: confirm
                 exclude: []
                 # Например: exclude: ["**/local.yaml", "generated/**"]
                 """.formatted(Choice.PLACEHOLDER_TEXT);

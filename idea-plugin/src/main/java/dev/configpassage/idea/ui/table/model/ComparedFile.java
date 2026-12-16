@@ -146,8 +146,8 @@ public record ComparedFile(String path, FileReview review, List<TargetDecisions>
             Map<TargetDecisions, Change> changes = grouped.getOrDefault(path, Map.of());
             Change source = changes.isEmpty() ? retained.get(path) : changes.values().iterator().next();
             if (source == null) continue;
-            List<DecisionCell> cells = cells(path, changes, indexed);
-            String reference = source.valueText();
+            List<DecisionCell> cells = cells(path, changes, indexed, source.removal());
+            String reference = source.removal() ? "Отсутствует" : source.valueText();
             indexed.put(path, new ParameterRow(this, path, reference, cells, false));
         }
         List<ParameterRow> rows = new ArrayList<>(indexed.values());
@@ -187,7 +187,8 @@ public record ComparedFile(String path, FileReview review, List<TargetDecisions>
     }
 
     /** Связывает потомка с ближайшей целиком заменённой веткой. Соседние контуры остаются независимыми. */
-    private List<DecisionCell> cells(String path, Map<TargetDecisions, Change> changes, Map<String, ParameterRow> rows) {
+    private List<DecisionCell> cells(String path, Map<TargetDecisions, Change> changes,
+                                     Map<String, ParameterRow> rows, boolean removal) {
         String key = parents.get(path);
         while (key != null && !rows.containsKey(key)) key = parents.get(key);
         ParameterRow parent = rows.get(key);
@@ -195,7 +196,9 @@ public record ComparedFile(String path, FileReview review, List<TargetDecisions>
         for (int i = 0; i < targets.size(); i++) {
             TargetDecisions target = targets.get(i);
             DecisionCell ancestor = parent == null ? null : parent.cells().get(i).governing();
-            if (ancestor != null && ancestor.coversChildren())
+            if (removal && !changes.containsKey(target))
+                cells.add(new DecisionCell(target, null, null, "—", null));
+            else if (ancestor != null && ancestor.coversChildren())
                 cells.add(new DecisionCell(target, null, null, "", ancestor));
             else cells.add(new DecisionCell(target, changes.get(target), target.plan().existing(path),
                     target.unavailableReason(path), null));

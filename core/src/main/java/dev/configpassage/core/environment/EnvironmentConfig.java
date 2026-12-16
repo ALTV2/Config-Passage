@@ -1,5 +1,6 @@
 package dev.configpassage.core.environment;
 
+import dev.configpassage.core.enums.ArrayRemoval;
 import dev.configpassage.core.enums.Choice;
 import dev.configpassage.core.enums.Kind;
 import dev.configpassage.core.yaml.YamlDocument;
@@ -12,7 +13,9 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.snakeyaml.engine.v2.api.Dump;
 import org.snakeyaml.engine.v2.api.DumpSettings;
@@ -24,7 +27,7 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
 /** Корни контуров в порядке настроек и общие маски исключений относительно каждого корня. */
 public final class EnvironmentConfig {
-    private static final Set<String> SECTIONS = Set.of("environments", "exclude", "placeholder");
+    private static final Set<String> SECTIONS = Set.of("environments", "exclude", "placeholder", "arrayRemoval");
 
     private final Map<String, Path> environments;
     private final List<Exclusion> exclusions;
@@ -36,12 +39,19 @@ public final class EnvironmentConfig {
      * @param directories имена контуров и пути в исходной записи пользователя
      * @param masks маски исключений, по одной на каждый элемент списка
      * @param placeholder произвольный текст, включая пустую строку
+     * @param arrayRemoval правило для элементов, оставшихся только в целевом массиве
      */
-    public record Fields(Map<String, String> directories, List<String> masks, String placeholder) {
+    public record Fields(Map<String, String> directories, List<String> masks, String placeholder, ArrayRemoval arrayRemoval) {
+        /** В настройках без явного правила каждое удаление из массива нужно подтвердить. */
+        public Fields(Map<String, String> directories, List<String> masks, String placeholder) {
+            this(directories, masks, placeholder, ArrayRemoval.CONFIRM);
+        }
+
         /** Сохраняет независимую копию полей с исходным порядком элементов. */
         public Fields {
             directories = Collections.unmodifiableMap(new LinkedHashMap<>(directories));
             masks = List.copyOf(masks);
+            Objects.requireNonNull(arrayRemoval);
         }
 
         /** Формирует YAML по той же схеме типов, что и при чтении, чтобы текст «false» остался строкой. */
@@ -50,6 +60,7 @@ public final class EnvironmentConfig {
             values.put("environments", directories);
             values.put("exclude", masks);
             values.put("placeholder", placeholder);
+            values.put("arrayRemoval", arrayRemoval.name().toLowerCase(Locale.ROOT));
 
             DumpSettings style = DumpSettings.builder().setSchema(new CoreSchema())
                     .setDefaultFlowStyle(FlowStyle.BLOCK).setIndentWithIndicator(true).setIndicatorIndent(2)
@@ -82,7 +93,7 @@ public final class EnvironmentConfig {
      *
      * @param yaml текст настроек одного проекта IDEA
      * @param projectRoot корень проекта для относительных путей
-     * @return контуры, исключения и строковая заглушка в порядке, заданном пользователем
+     * @return проверенные контуры и общие правила миграции проекта
      * @throws IllegalArgumentException при ошибке YAML, неизвестном разделе или пересечении корней
      */
     public static EnvironmentConfig parse(String yaml, Path projectRoot) {
@@ -99,8 +110,21 @@ public final class EnvironmentConfig {
         }
 
         Fields fields = new Fields(directories(settings.get("environments")),
-                exclusions(settings.get("exclude")), placeholder(settings.get("placeholder")));
+                exclusions(settings.get("exclude")), placeholder(settings.get("placeholder")),
+                arrayRemoval(settings.get("arrayRemoval")));
         return new EnvironmentConfig(fields, projectRoot);
+    }
+
+    /** Старые проекты запрашивают подтверждение. Опечатка в правиле блокирует сохранение настроек. */
+    private static ArrayRemoval arrayRemoval(Entry section) {
+        if (section == null) return ArrayRemoval.CONFIRM;
+        Node value = section.value();
+        String mode = string(value, "arrayRemoval").strip().toUpperCase(Locale.ROOT);
+        try {
+            return ArrayRemoval.valueOf(mode);
+        } catch (IllegalArgumentException error) {
+            throw new IllegalArgumentException("arrayRemoval · укажите auto, confirm или keep (строка " + value.line + ")");
+        }
     }
 
     /** Читает непустые имена и пути контуров в порядке исходного файла. */

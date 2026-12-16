@@ -1,5 +1,6 @@
 package dev.configpassage.idea.ui.table.model;
 
+import dev.configpassage.core.enums.Choice;
 import dev.configpassage.idea.migration.ComparedPair.Result;
 import dev.configpassage.idea.migration.FileReview;
 import dev.configpassage.idea.ui.table.model.TargetDecisions.Draft;
@@ -44,7 +45,7 @@ public record PreparedBatch(Map<FileReview, Map<String, Result>> results, List<S
                 Result result = validate(draft, location, reorder, check);
                 if (result.changed()) {
                     String note = draft.edits().isEmpty() ? "" : "   ·   изменены существующие значения";
-                    operations.add(action(result) + "   " + location + note);
+                    operations.add(action(result, draft) + "   " + location + note);
                 }
                 prepared.put(name, result);
             });
@@ -58,7 +59,6 @@ public record PreparedBatch(Map<FileReview, Map<String, Result>> results, List<S
         try {
             Result result = draft.preview(reorder, check);
             if (!result.issue().isEmpty()) throw new IllegalStateException(result.issue());
-            if (result.preview().unresolved() != 0) throw new IllegalStateException("остались нерешённые поля");
             return result;
         } catch (CancellationException cancelled) {
             throw cancelled;
@@ -68,8 +68,10 @@ public record PreparedBatch(Map<FileReview, Map<String, Result>> results, List<S
     }
 
     /** Отдельно отмечает файлы с удалениями, даже если у них были и ручные решения. */
-    private static String action(Result result) {
+    private static String action(Result result, Draft draft) {
         if (result.pair().target() == null) return "Создать";
-        return result.pair().plan().hasAutomaticChanges(false) ? "Обновить с удалениями" : "Обновить";
+        boolean deletes = result.pair().plan().hasAutomaticChanges(false)
+                || draft.decisions().values().stream().anyMatch(value -> value.choice() == Choice.DELETE);
+        return deletes ? "Обновить с удалениями" : "Обновить";
     }
 }

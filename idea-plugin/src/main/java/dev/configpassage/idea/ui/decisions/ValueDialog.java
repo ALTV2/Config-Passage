@@ -40,6 +40,8 @@ public final class ValueDialog extends DialogWrapper {
      */
     public static Optional<Decision> choose(Project project, Change change, Choice choice,
                                             Decision previous, boolean shared) {
+        if (change.removal() != DecisionButtons.REMOVAL.contains(choice) || change.removal() && shared)
+            return Optional.empty();
         if (choice != Choice.CUSTOM) return Optional.of(new Decision(choice));
 
         ValueDialog dialog = new ValueDialog(project, change, change.initialText(previous), shared);

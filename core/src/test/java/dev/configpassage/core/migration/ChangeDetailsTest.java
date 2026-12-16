@@ -1,5 +1,6 @@
 package dev.configpassage.core.migration;
 
+import dev.configpassage.core.enums.Choice;
 import dev.configpassage.core.enums.Kind;
 import dev.configpassage.core.migration.MigrationPlan.Change;
 import dev.configpassage.core.yaml.YamlDocument;
@@ -75,8 +76,10 @@ class ChangeDetailsTest {
         assertEquals("- 9\n", added.referenceSnippet());
         MigrationPlan removed = new MigrationPlan("v: [7, 9]", "v: [7, 9, 9]", () -> {});
 
-        assertTrue(removed.changes().isEmpty());
-        YamlDocument.Node values = YamlDocument.parse(removed.preview(Map.of(), true, () -> {}).text(), () -> {}).root.children().getLast();
+        assertEquals(List.of("$.v[2]"), removed.changes().stream().map(Change::path).toList());
+        assertTrue(removed.changes().getFirst().removal());
+        Map<String, MigrationPlan.Decision> choice = Map.of("$.v[2]", new MigrationPlan.Decision(Choice.DELETE));
+        YamlDocument.Node values = YamlDocument.parse(removed.preview(choice, true, () -> {}).text(), () -> {}).root.children().getLast();
 
         assertEquals(List.of("7", "9"), values.children().stream().map(node -> node.value).toList());
     }

@@ -10,12 +10,16 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import org.snakeyaml.engine.v2.nodes.Tag;
 
-/** Готовит имя и фрагмент нового узла для списка решений. */
+/** Готовит имя и фрагмент узла для списка решений. */
 final class ChangeDetails {
     private final Map<Node, String> itemLabels = new IdentityHashMap<>();
 
     /** Печатает новое поле или элемент списка. В многострочном литерале показывает исходный текст значения. */
     Change describe(ComparedNode node, Runnable check) {
+        if (node.isRemoval()) {
+            String current = YamlLayout.fragment(node.target, check);
+            return new Change(node.path, node.referencePath(), displayPath(node, current), null, current, false);
+        }
         String reference = YamlLayout.fragment(node.reference, check);
         MigrationPlan.Fragment fragment = fragment(node, node.reference, check);
         return new Change(node.path, node.referencePath(), displayPath(node, reference), reference, fragment.text(), fragment.literal());
@@ -39,7 +43,8 @@ final class ChangeDetails {
                 path.insert(part.path.length(), itemLabels.computeIfAbsent(value, ChangeDetails::itemLabel));
         }
 
-        if (node.isAddition() && node.isListItem() && shortListValue(node, reference)) {
+        boolean showCurrent = node.isRemoval() && node.target.kind != Kind.MAP && shortText(reference);
+        if (showCurrent || node.isAddition() && node.isListItem() && shortListValue(node, reference)) {
             path.append(" · ").append(reference);
         }
         return path.toString();

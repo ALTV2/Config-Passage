@@ -8,9 +8,9 @@ import dev.configpassage.core.enums.AdditionMode;
 import dev.configpassage.core.enums.Choice;
 import dev.configpassage.core.environment.EnvironmentConfig;
 import dev.configpassage.core.migration.MigrationPlan.Decision;
-import dev.configpassage.idea.migration.FileReview;
 import dev.configpassage.idea.settings.EnvironmentSettings;
 import dev.configpassage.idea.ui.decisions.ValueDialog;
+import dev.configpassage.idea.ui.migration.ApplyChangesDialog;
 import dev.configpassage.idea.ui.support.DialogControls;
 import dev.configpassage.idea.ui.support.LatestTask;
 import dev.configpassage.idea.ui.table.grid.CellMenu;
@@ -62,7 +62,7 @@ public final class TableMigrationDialog extends DialogWrapper {
         table = new DecisionTable(model, this::selection, menu, this::invalid);
         view = new MigrationTablePanel(project, getDisposable(), table);
         setTitle("Config Propagation · таблица");
-        setOKButtonText("Применить всё");
+        setOKButtonText("Применить изменения");
         setCancelButtonText("Закрыть");
         init();
         view.sizeButton.preferTitleBar(this);
@@ -218,7 +218,7 @@ public final class TableMigrationDialog extends DialogWrapper {
         view.pending.setEnabled(!complete);
         filter(advance && view.pending.isSelected());
         updateStatus();
-        if (model.isEmpty() || !complete || model.firstError() != null) return;
+        if (model.isEmpty() || model.firstError() != null) return;
 
         loader.start(PreparedBatch.snapshot(model.activeFiles(), view.reorder.isSelected()), batch -> {
             ready = batch;
@@ -249,7 +249,8 @@ public final class TableMigrationDialog extends DialogWrapper {
         }
         boolean preparing = model.progress().remaining() == 0 && ready == null;
         if (preparing) view.message("Проверка перед записью…", true);
-        else if (ready != null && ready.operations().isEmpty()) view.message("Нет изменений для записи", false);
+        else if (ready != null && ready.operations().isEmpty() && model.progress().remaining() == 0)
+            view.message("Нет изменений для записи", false);
         else view.summary(model.progress());
         setOKActionEnabled(ready != null && !ready.operations().isEmpty() && !table.isEditing());
     }
@@ -282,15 +283,13 @@ public final class TableMigrationDialog extends DialogWrapper {
     /** Применяет именно подтверждённый пакет, не зависящий от строки выбора и текущего фильтра. */
     @Override protected void doOKAction() {
         if (ready == null || !isOKActionEnabled() || table.isEditing()) return;
-        if (!new ApplyTableDialog(project, ready.operations()).showAndGet()) return;
         try {
-            FileReview.applyAll(project, ready.results());
+            if (!ApplyChangesDialog.apply(project, ready.results(), ready.operations())) return;
+            int remaining = model.progress().remaining();
             files = List.of();
             rebuild();
-            view.message("Миграция завершена", false);
+            view.finished(remaining);
             getButton(getOKAction()).setVisible(false);
-            view.reorder.setEnabled(false);
-            table.getEmptyText().setText("Изменения применены. Для отмены используйте Undo в IDEA.");
         } catch (RuntimeException error) {
             failed(error);
         }

@@ -21,7 +21,7 @@ import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.ToolTipManager;
 
-/** Показывает добавления из эталона и запоминает решение для каждого нового пути. */
+/** Показывает добавления и удаления из списков. Запоминает решения только для текущего контура. */
 public final class DecisionPanel extends JPanel {
     private final LinkedHashMap<String, Decision> decisions = new LinkedHashMap<>();
     private final JCheckBox onlyUnresolved = new JCheckBox("Только нерешённые", true);
@@ -37,7 +37,7 @@ public final class DecisionPanel extends JPanel {
     private final Consumer<Change> onSelect;
 
     /**
-     * Создаёт список добавлений одной цели и кнопки принятия решения.
+     * Создаёт список изменений одной цели и кнопки принятия решения.
      * @param project проект для редактора ручного значения
      * @param onChange пересчитывает предпросмотр после смены решения
      * @param onSelect показывает выбранный фрагмент, а при пустом списке — весь файл
@@ -84,9 +84,15 @@ public final class DecisionPanel extends JPanel {
         ToolTipManager.sharedInstance().registerComponent(list);
 
         list.addListSelectionListener(event -> {
-            if (!updatingRows && !event.getValueIsAdjusting()) onSelect.accept(selected());
+            if (!updatingRows && !event.getValueIsAdjusting()) selectionChanged();
         });
         listenForRepeatClick();
+    }
+
+    /** Вместе с локальным diff переключает набор команд на добавление или подтверждение удаления. */
+    private void selectionChanged() {
+        buttons.showFor(selected());
+        onSelect.accept(selected());
     }
 
     /** Обрабатывает повторный выбор строки, для которого Swing не создаёт события смены выделения. */
@@ -98,7 +104,7 @@ public final class DecisionPanel extends JPanel {
                 int index = list.getSelectedIndex();
                 if (index < 0 || !SwingUtilities.isLeftMouseButton(event)) return;
                 if (!list.getCellBounds(index, index).contains(event.getPoint())) return;
-                if (event.getClickCount() == 2 && !decided(selected())) decide(Choice.REFERENCE, false);
+                if (event.getClickCount() == 2 && !selected().removal() && !decided(selected())) decide(Choice.REFERENCE, false);
                 else onSelect.accept(selected());
             }
         });
@@ -106,7 +112,7 @@ public final class DecisionPanel extends JPanel {
 
     /**
      * Восстанавливает выбор после открытия файла или переключения режима новой копии.
-     * @param changes добавления либо поля эталона, доступные в выбранном режиме
+     * @param changes ручные решения, доступные в выбранном режиме
      * @param saved решения из актуального черновика этой цели
      * @param fields унаследованы ли начальные значения из эталона при редактировании по полям
      */
@@ -117,7 +123,7 @@ public final class DecisionPanel extends JPanel {
         decisions.putAll(saved);
 
         onlyUnresolved.setVisible(!fields && !changes.isEmpty());
-        String empty = changes.isEmpty() ? "Новых параметров нет" : "Все решения приняты";
+        String empty = changes.isEmpty() ? "Нет ручных решений" : "Все решения приняты";
         list.setEmptyText(empty);
         refresh(null);
     }
@@ -156,9 +162,8 @@ public final class DecisionPanel extends JPanel {
             updatingRows = false;
         }
 
-        buttons.setVisible(selected() != null);
         list.getAccessibleContext().setAccessibleDescription(visibleChanges.isEmpty() ? list.getEmptyText().getText() : null);
-        onSelect.accept(selected());
+        selectionChanged();
     }
 
     /** Возвращает управление стрелками списку после явного перехода от файла к параметру. */

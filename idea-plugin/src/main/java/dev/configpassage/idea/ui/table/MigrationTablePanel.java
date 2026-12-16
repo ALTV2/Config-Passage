@@ -117,7 +117,7 @@ final class MigrationTablePanel extends JPanel {
         progress.setVisible(busy);
     }
 
-    /** Показывает фактическое число ручных решений. Перестановки и удаления не увеличивают счётчик. */
+    /** Показывает фактическое число ручных решений. Автоматические изменения не увеличивают счётчик. */
     void summary(MigrationTableModel.Progress progressState) {
         int done = progressState.total() - progressState.remaining();
         String counts = progressState.total() == 0 ? "" : "Решено " + done + " из " + progressState.total() + "    ·    ";
@@ -131,11 +131,20 @@ final class MigrationTablePanel extends JPanel {
         hint();
     }
 
+    /** После частичной записи напоминает, что открытые вопросы появятся при следующем сравнении. */
+    void finished(int remaining) {
+        reorder.setEnabled(false);
+        message(remaining == 0 ? "Миграция завершена" : "Изменения применены частично. Осталось решений: " + remaining, false);
+        table.getEmptyText().setText(remaining == 0 ? "Изменения применены. Для отмены используйте Undo в IDEA."
+                : "Чтобы продолжить, запустите миграцию снова.");
+    }
+
     /** Даёт подсказку только о доступных командах выбранной ячейки. */
     private void hint() {
         DecisionCell cell = table.cell();
         if (cell == null) hint.setText("");
         else if (cell.ownerKey() != null) hint.setText("Enter — перейти к решению родительской ветки");
+        else if (cell.removal()) hint.setText("Enter — оставить или удалить      Tab — дальше");
         else if (cell.existing() != null) hint.setText(cell.decision() == null
                 ? "Enter — изменить с подтверждением" : "Enter — изменить      Delete — вернуть исходное");
         else if (cell.change() == null) {

@@ -48,7 +48,7 @@ final class TargetPanel extends JPanel {
     private final LatestTask calculation;
     private final PlanView diff;
     private final DecisionPanel choices;
-    private final JLabel heading = heading("Новые параметры");
+    private final JLabel heading = heading("Изменения");
     private final JToggleButton fields = new JToggleButton("Выбрать по полям");
     private Map<String, Decision> otherMode = Map.of();
     private ComparedPair.Result result;
@@ -127,11 +127,11 @@ final class TargetPanel extends JPanel {
         reset(next);
     }
 
-    /** Обновляет список полей или список добавлений и строит его предпросмотр. */
+    /** Обновляет список решений и строит его предпросмотр. */
     private void reset(Map<String, Decision> saved) {
         result = null;
         boolean editing = fields.isSelected();
-        heading.setText(editing ? "Поля нового файла" : pair.target() == null ? "Новый файл" : "Новые параметры");
+        heading.setText(editing ? "Поля нового файла" : pair.target() == null ? "Новый файл" : "Изменения");
         choices.reset((editing ? pair.fields() : pair.plan()).changes(), saved, editing);
         preview();
     }
@@ -174,14 +174,14 @@ final class TargetPanel extends JPanel {
         updated.run();
     }
 
-    /** Переключает diff на выбранное добавление или весь файл. До готовности результата показывает ожидание. */
+    /** Переключает diff на выбранное изменение или весь файл. До готовности результата показывает ожидание. */
     private void showDiff(Change change) {
-        diff.selectMode(change == null ? null : change.referencePath(), choices.selected() != null);
+        diff.selectMode(change, choices.selected() != null);
 
         if (change != null) {
             showChange(change);
         } else if (result != null && pair.target() == null && result.preview().skipped()) {
-            diff.message("Создание файла пропущено");
+            diff.message(result.preview().unresolved() == 0 ? "Создание файла пропущено" : "Файл пока не будет создан");
         } else if (result != null) {
             String original = pair.target() == null ? "" : pair.target().text();
             diff.showResult(original, result.preview().text());

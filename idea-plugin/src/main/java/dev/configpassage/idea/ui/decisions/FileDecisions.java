@@ -19,7 +19,7 @@ public final class FileDecisions {
 
     /** Проверяет, ждёт ли хотя бы одна вкладка решения по выделенному параметру. */
     boolean hasUnresolved(Change source) {
-        return source != null && targets.stream().anyMatch(target -> target.unresolved(source.referencePath()) != null);
+        return source != null && !source.removal() && targets.stream().anyMatch(target -> target.unresolved(source.referencePath()) != null);
     }
 
     /** Передаёт подтверждённое значение только вкладкам, на которых этот узел всё ещё не заполнен. */

@@ -8,7 +8,7 @@ import java.util.Map;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JList;
 
-/** Показывает путь нового параметра и выбранное решение в стандартном оформлении списка IDEA. */
+/** Показывает путь параметра и выбранное решение в стандартном оформлении списка IDEA. */
 final class ChangeRenderer extends DefaultListCellRenderer {
     private final Map<Choice, String> labels;
     private final Map<String, Decision> decisions;
@@ -16,7 +16,8 @@ final class ChangeRenderer extends DefaultListCellRenderer {
     /** Читает решения при перерисовке, сохраняя стандартные шрифт и цвета списка IDEA. */
     ChangeRenderer(Map<String, Decision> decisions, String placeholder) {
         labels = Map.of(Choice.REFERENCE, "из эталона", Choice.PLACEHOLDER, placeholder,
-                Choice.CUSTOM, "своё", Choice.SKIP, "пропущено");
+                Choice.CUSTOM, "своё", Choice.SKIP, "пропущено",
+                Choice.KEEP, "оставить", Choice.DELETE, "удалить");
         this.decisions = decisions;
         putClientProperty("html.disable", Boolean.TRUE);
     }
@@ -27,9 +28,10 @@ final class ChangeRenderer extends DefaultListCellRenderer {
                                                             boolean selected, boolean focus) {
         Change change = (Change) value;
         Decision decision = decisions.get(change.path());
-        String label = change.displayPath() + (decision == null ? "" : "  ·  " + labels.get(decision.choice()));
+        String reason = change.removal() ? "  ·  нет в эталоне" : "";
+        String label = change.displayPath() + (decision == null ? reason : "  ·  " + labels.get(decision.choice()));
         super.getListCellRendererComponent(list, label, index, selected, focus);
-        setToolTipText("Только в эталоне · " + label);
+        setToolTipText((change.removal() ? "Только в цели · " : "Только в эталоне · ") + label);
         getAccessibleContext().setAccessibleName(getToolTipText());
         return this;
     }

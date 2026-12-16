@@ -33,7 +33,7 @@ class ExistingEditTest {
                 () -> plain.preview(Map.of(), Map.of("$.port", custom("99")), true, CHECK));
         assertThrows(IllegalArgumentException.class,
                 () -> table.preview(Map.of(), Map.of("$.port", new Decision(Choice.REFERENCE)), true, CHECK));
-        assertEquals("port: 99\n\nprivate: 12\n",
+        assertEquals("port: 99\nprivate: 12\n",
                 table.preview(Map.of(), Map.of("$.port", custom("99")), true, CHECK).text());
         assertEquals(text, table.preview(Map.of(), true, CHECK).text());
     }

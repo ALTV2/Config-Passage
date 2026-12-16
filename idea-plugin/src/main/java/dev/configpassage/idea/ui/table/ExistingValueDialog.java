@@ -58,7 +58,7 @@ final class ExistingValueDialog extends DialogWrapper {
         address.setEditable(false);
         address.setOpaque(false);
         panel.add(address);
-        panel.add(new JLabel("Правка заменит значение целиком после «Применить всё»."), BorderLayout.SOUTH);
+        panel.add(new JLabel("Правка заменит значение целиком после «Применить изменения»."), BorderLayout.SOUTH);
         return panel;
     }
 }

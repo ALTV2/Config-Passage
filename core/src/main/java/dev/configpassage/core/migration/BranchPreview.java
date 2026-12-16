@@ -5,11 +5,39 @@ import dev.configpassage.core.yaml.YamlDocument.Node;
 import dev.configpassage.core.yaml.YamlLayout;
 import dev.configpassage.core.yaml.embedded.JavaScriptConfig;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 
 /** Готовит две стороны локального diff по настоящим узлам YAML, включая списки и встроенные документы. */
 final class BranchPreview {
+    /** Меняет только выбранный элемент вложенной группы, сохраняя локальные значения и порядок соседей. */
+    static Node groupWithItem(ComparedNode item, Node value, boolean reorder, Runnable check) {
+        if (value == item.target) return item.parent.target;
+        List<Node> items = new ArrayList<>(item.parent.target.children());
+        if (item.isRemoval()) items.remove(item.targetIndex);
+        else items.add(reorder ? insertionPosition(item, items.size(), check) : items.size(), value);
+        return item.parent.target.withChildren(items);
+    }
+
+    /** В режиме эталона границу вставки задаёт следующий сопоставленный сосед, в конце — предыдущий.
+     * Остальные нерешённые добавления не занимают позиции в этом локальном предпросмотре. */
+    private static int insertionPosition(ComparedNode item, int fallback, Runnable check) {
+        List<ComparedNode> siblings = item.parent.referenceOrder();
+        int position = siblings.indexOf(item);
+        for (int i = position + 1; i < siblings.size(); i++) {
+            check.run();
+            int next = siblings.get(i).targetIndex;
+            if (next >= 0) return next;
+        }
+        for (int i = position - 1; i >= 0; i--) {
+            check.run();
+            int previous = siblings.get(i).targetIndex;
+            if (previous >= 0) return previous + 1;
+        }
+        return fallback;
+    }
+
     /** Выводит общие заголовки один раз и подставляет под них исходное и выбранное значения. */
     static ChangeDiff compare(ComparedNode field, Node before, Node after, Runnable check) {
         ComparedNode part = field;

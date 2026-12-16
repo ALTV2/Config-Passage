@@ -169,7 +169,7 @@ public final class MigrationDialog extends DialogWrapper {
         updateStatus();
     }
 
-    /** {@return первый контур с новыми параметрами или первая цель, если файл меняется только автоматически} */
+    /** {@return первый контур с ручными решениями или первая цель, если файл меняется только автоматически} */
     private String initialTarget(FileReview loaded) {
         return loaded.pairs().entrySet().stream()
                 .filter(entry -> !entry.getValue().plan().changes().isEmpty())
@@ -217,6 +217,11 @@ public final class MigrationDialog extends DialogWrapper {
         for (TargetPanel panel : view.tabs.panels()) results.put(panel.getName(), panel.result());
 
         try {
+            Map<FileReview, Map<String, ComparedPair.Result>> batch = Map.of(review, results);
+            if (FileReview.pending(batch) > 0) {
+                applyPartial(batch, results);
+                return;
+            }
             review.apply(project, results);
         } catch (RuntimeException error) {
             review = null;
@@ -224,6 +229,17 @@ public final class MigrationDialog extends DialogWrapper {
             return;
         }
         advance();
+    }
+
+    /** После подтверждения перечитывает только текущий файл. Черновики остальных файлов остаются в очереди. */
+    private void applyPartial(Map<FileReview, Map<String, ComparedPair.Result>> batch,
+                              Map<String, ComparedPair.Result> results) {
+        List<String> operations = results.entrySet().stream().filter(entry -> entry.getValue().changed())
+                .map(entry -> entry.getKey() + " / " + current).toList();
+        if (!ApplyChangesDialog.apply(project, batch, operations)) return;
+        drafts.remove(current);
+        current = null;
+        selectFile();
     }
 
     /** Удаляет завершённый путь и его черновик; затем открывает соседний файл или итоговый экран. */

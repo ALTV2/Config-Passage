@@ -80,10 +80,12 @@ public final class PlanView {
     }
 
     /** Показывает путь выбранного фрагмента. При переходе на весь файл скрывает строку пути. */
-    public void selectMode(String referencePath, boolean hasSelection) {
-        (referencePath == null ? full : fragment).setSelected(true);
+    public void selectMode(Change change, boolean hasSelection) {
+        (change == null ? full : fragment).setSelected(true);
         fragment.setEnabled(hasSelection);
-        path.showPath(referencePath);
+        boolean removal = change != null && change.removal();
+        String address = change == null ? null : change.referencePath();
+        path.showPath(removal ? change.path() : address, removal);
     }
 
     /** Подпись отличает предварительную подстановку эталона от принятого решения в обоих режимах. */
@@ -91,6 +93,10 @@ public final class PlanView {
         String after = "Будет записано";
         if (decision == null && !plan.inheritsReference()) after = "Если взять из эталона";
         if (decision != null && decision.choice() == Choice.SKIP) after = "Добавление пропущено";
+        if (change.removal()) {
+            after = decision == null ? "Если удалить · в эталоне отсутствует"
+                    : decision.choice() == Choice.KEEP ? "Оставить без изменений" : "Будет удалено";
+        }
         showChange(check -> plan.previewChange(change.path(), decision, reorder, check), before, after);
     }
 

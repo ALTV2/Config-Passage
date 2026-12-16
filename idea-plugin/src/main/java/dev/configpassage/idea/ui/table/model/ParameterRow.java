@@ -14,7 +14,12 @@ import java.util.Locale;
 public record ParameterRow(ComparedFile file, String key, String reference, List<DecisionCell> cells, boolean automatic) {
     /** {@return читаемое имя операции для корня нового файла или полный путь в эталоне} */
     public String label() {
-        if (!key.equals("$")) return key;
+        if (!key.equals("$")) {
+            for (DecisionCell cell : cells) {
+                if (cell.removal()) return cell.change().path();
+            }
+            return key;
+        }
         return cells.stream().anyMatch(cell -> cell.change() != null && !cell.target().missingFile())
                 ? "Документ целиком" : "Новый файл";
     }

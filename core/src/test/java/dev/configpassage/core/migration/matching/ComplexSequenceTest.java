@@ -130,18 +130,18 @@ class ComplexSequenceTest {
                 YamlDocument.parse(result.text(), CHECK).root), result.text());
     }
 
-    /** При неоднозначности новые объекты требуют отдельных решений, а несопоставленные целевые записи удаляются. */
+    /** При неоднозначности добавления и удаления показываются отдельно. Без выбора остаётся исходная цель. */
     @Test
     void ambiguousObjectsStaySeparateAsNewAdditions() {
         String reference = "[{role: worker, payload: dev-a}, {role: worker, payload: dev-b}]";
         String target = "[{role: worker, payload: test-b}, {role: worker, payload: test-a}]";
         MigrationPlan plan = new MigrationPlan(reference, target, CHECK);
 
-        assertEquals(List.of("$[+0]", "$[+1]"),
-                plan.changes().stream().map(change -> change.path()).toList());
+        assertEquals(List.of("$[0]", "$[1]", "$[+0]", "$[+1]"),
+                plan.changes().stream().map(MigrationPlan.Change::path).toList());
         MigrationPlan.Preview preview = plan.preview(Map.of(), true, CHECK);
 
-        assertEquals(2, preview.unresolved());
-        assertTrue(YamlDocument.parse(preview.text(), CHECK).root.children().isEmpty());
+        assertEquals(4, preview.unresolved());
+        assertEquals(target, preview.text());
     }
 }

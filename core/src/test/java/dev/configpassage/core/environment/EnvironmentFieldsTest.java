@@ -1,5 +1,6 @@
 package dev.configpassage.core.environment;
 
+import dev.configpassage.core.enums.ArrayRemoval;
 import dev.configpassage.core.environment.EnvironmentConfig.Fields;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -15,6 +16,32 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Проверяет обмен между формой и YAML без привязки каталогов к компьютеру автора. */
 final class EnvironmentFieldsTest {
     @TempDir Path project;
+
+    /** Отсутствие настройки сохраняет прежнее поведение. Все три режима переживают обмен между вкладками. */
+    @Test
+    void roundTripsArrayRemovalAndDefaultsToConfirmation() {
+        String yaml = "environments: {dev: dev, prod: prod}\n";
+        assertEquals(ArrayRemoval.CONFIRM, EnvironmentConfig.parse(yaml, project).fields().arrayRemoval());
+        Map<String, ArrayRemoval> modes = Map.of("auto", ArrayRemoval.AUTO, "confirm", ArrayRemoval.CONFIRM,
+                "keep", ArrayRemoval.KEEP);
+        modes.forEach((name, mode) -> {
+            Fields fields = EnvironmentConfig.parse(yaml + "arrayRemoval: " + name, project).fields();
+            assertEquals(mode, fields.arrayRemoval());
+            assertTrue(fields.yaml().contains("arrayRemoval: " + name));
+            assertEquals(fields, EnvironmentConfig.parse(fields.yaml(), project).fields());
+        });
+    }
+
+    /** Ошибочный режим не должен незаметно включать автоматическое удаление. */
+    @Test
+    void rejectsInvalidArrayRemoval() {
+        String yaml = "environments: {dev: dev}\narrayRemoval: ";
+        for (String value : List.of("automatic", "true", "null", "[]", "{}", "''")) {
+            IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                    () -> EnvironmentConfig.parse(yaml + value, project));
+            assertTrue(error.getMessage().contains("arrayRemoval"));
+        }
+    }
 
     /** Порядок контуров, обратные слеши, спецсимволы и тип строки сохраняются после записи. */
     @Test

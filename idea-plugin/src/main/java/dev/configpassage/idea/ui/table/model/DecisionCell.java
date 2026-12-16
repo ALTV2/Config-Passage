@@ -8,7 +8,7 @@ import java.util.Map;
 /**
  * Ячейка одного контура. Допустимое действие определяется типом данных, а не текстом на экране.
  * @param target черновик файла в выбранном контуре
- * @param change добавление или поле создаваемой копии
+ * @param change добавление, элемент на удаление или поле создаваемой копии
  * @param existing существующее значение, для которого нужен отдельный запрос подтверждения
  * @param readOnly подпись операции или причина отсутствия редактируемого значения
  * @param owner родительская ветка, определяющая значение ячейки целиком
@@ -37,6 +37,11 @@ public record DecisionCell(TargetDecisions target, Change change, ExistingValue 
         return change != null || existing != null && decision() != null;
     }
 
+    /** {@return предлагает ли эта ячейка подтвердить удаление элемента целевого списка} */
+    public boolean removal() {
+        return change != null && change.removal();
+    }
+
     /** {@return нужно ли явное решение, чтобы подготовить эту цель к записи} */
     public boolean pending() {
         return change != null && !target.plan().inheritsReference() && decision() == null;
@@ -48,9 +53,9 @@ public record DecisionCell(TargetDecisions target, Change change, ExistingValue 
         Decision chosen = decision();
         if (existing != null) return chosen == null ? existing.summary() : chosen.yaml();
         if (change == null) return readOnly;
-        if (chosen == null) return target.plan().inheritsReference() ? change.valueText() : "Выбрать…";
+        if (chosen == null) return removal() || target.plan().inheritsReference() ? change.valueText() : "Выбрать…";
         return switch (chosen.choice()) {
-            case REFERENCE -> change.valueText();
+            case REFERENCE, KEEP, DELETE -> change.valueText();
             case CUSTOM -> chosen.yaml();
             case PLACEHOLDER -> target.plan().placeholder();
             case SKIP -> "Пропущено";
@@ -64,18 +69,21 @@ public record DecisionCell(TargetDecisions target, Change change, ExistingValue 
         // Переход использует индекс эталона, а само решение привязано к исходному индексу цели.
         Decision chosen = governing().decision();
         if (chosen == null && owner != null) return "Нужен выбор";
+        if (chosen == null && removal()) return "Удалить из списка?";
         if (chosen == null) return target.plan().inheritsReference() ? "Копия эталона" : "Новое значение";
         return switch (chosen.choice()) {
             case REFERENCE -> "Из эталона";
             case CUSTOM -> "Своё значение";
             case PLACEHOLDER -> "Заглушка";
             case SKIP -> "Не добавлять";
+            case KEEP -> "Оставить";
+            case DELETE -> "Будет удалено";
         };
     }
 
     /** {@return подходит ли значение для однострочного редактирования непосредственно в таблице} */
     public boolean inline() {
-        if (change == null || change.literalText() || change.referencePath().equals("$")) return false;
+        if (change == null || removal() || change.literalText() || change.referencePath().equals("$")) return false;
         String text = initialText();
         return text.length() <= 1024 && !text.contains("\n") && !text.contains("\r");
     }

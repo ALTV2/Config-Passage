@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Общее состояние текущего файла. Применение разрешено после расчёта каждого контура и принятия всех решений.
+ * Общее состояние текущего файла. Применение разрешено после расчёта каждого контура, в том числе с частью решений.
  * @param ready доступны ли запись и переход к следующему файлу
  * @param button подпись основной команды диалога
  * @param message подсказка о следующем действии, ожидании или ошибке
@@ -30,7 +30,7 @@ record ReviewStatus(boolean ready, String button, String message) {
         }
 
         if (calculating) return pending("Обновление предпросмотра…");
-        if (unresolved > 0) return pending("Осталось решений: " + unresolved);
+        if (unresolved > 0) return new ReviewStatus(!changed.isEmpty(), "Применить файл", "Осталось решений: " + unresolved);
         if (changed.isEmpty()) return new ReviewStatus(true, "Далее", "Нет изменений для записи");
         return new ReviewStatus(true, "Применить файл", "Готово к записи в " + String.join(", ", changed));
     }

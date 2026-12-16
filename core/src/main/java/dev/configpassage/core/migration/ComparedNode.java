@@ -58,30 +58,14 @@ final class ComparedNode {
         return isAddition() && isListItem() && parent.isListItem() && parent.target != null;
     }
 
-    /** Вставляет только выбранный элемент в исходную группу цели, сохраняя локальные значения и порядок её соседей. */
-    Node groupWithItem(Node value, boolean reorder, Runnable check) {
-        if (value == null) return parent.target;
-        List<Node> items = new ArrayList<>(parent.target.children());
-        int position = reorder ? insertionPosition(items.size(), check) : items.size();
-        items.add(position, value);
-        return parent.target.withChildren(items);
+    /** Правило удаления из массива действует только на непарный элемент существующего списка. */
+    boolean isRemoval() {
+        return reference == null && isListItem();
     }
 
-    /** В режиме эталона границу вставки задаёт следующий сопоставленный сосед, в конце — предыдущий.
-     * Остальные нерешённые добавления не занимают позиции в этом локальном предпросмотре. */
-    private int insertionPosition(int fallback, Runnable check) {
-        List<ComparedNode> siblings = parent.referenceOrder;
-        for (int i = referenceIndex + 1; i < siblings.size(); i++) {
-            check.run();
-            int next = siblings.get(i).targetIndex;
-            if (next >= 0) return next;
-        }
-        for (int i = referenceIndex - 1; i >= 0; i--) {
-            check.run();
-            int previous = siblings.get(i).targetIndex;
-            if (previous >= 0) return previous + 1;
-        }
-        return fallback;
+    /** Порядок с учётом ещё не удалённых элементов нужен и для локального предпросмотра. */
+    List<ComparedNode> referenceOrder() {
+        return referenceOrder;
     }
 
     /** Спускается в общие коллекции и встроенные документы. Общие конечные значения сохраняются из цели. */
@@ -128,9 +112,11 @@ final class ComparedNode {
         return position;
     }
 
-    /** Путь на стороне эталона одинаков во всех планах, даже когда индексы в целях различаются. */
+    /** Для общей строки берём путь эталона. Отдельный сегмент [-i] отличает удаление по индексу цели
+     * от добавления или правки по совпавшему индексу эталона. В интерфейсе показан реальный путь цели. */
     String referencePath() {
-        Deque<String> segments = new ArrayDeque<String>();
+        if (isRemoval()) return parent.referencePath() + "[-" + targetIndex + "]";
+        Deque<String> segments = new ArrayDeque<>();
 
         for (ComparedNode part = this; part.parent != null; part = part.parent) {
             if (!part.isEmbeddedRoot())
@@ -140,9 +126,20 @@ final class ComparedNode {
         return "$" + String.join("", segments);
     }
 
-    /** Удаление или смена порядка существует независимо от различий значений у общих листьев. */
+    /** Удаление ключей не зависит от порядка. Непарные элементы списка обрабатывает план миграции. */
     boolean hasAutomaticChange(boolean reorder) {
-        return reference == null ? target != null : removed || reorder && reordered;
+        if (reference == null) return parent == null && target != null;
+        return removed || reorder && (reordered || target != null && needsSpacing());
+    }
+
+    /** У поля интервал до ключа и отступ его содержимого задаются разными узлами YAML. */
+    private boolean needsSpacing() {
+        return target.needsSpacing(reference) || key != null && key.needsSpacing(referenceKey());
+    }
+
+    /** {@return ключ из исходного порядка эталона независимо от пропущенных соседей} */
+    private Node referenceKey() {
+        return parent.reference.children().get(2 * referenceIndex);
     }
 
     /** В копии эталона отдельно редактируются конечные значения и пустые коллекции. */
@@ -182,7 +179,7 @@ final class ComparedNode {
         int size = target == null ? 0 : target.children().size();
         if (target != null && target.kind == Kind.MAP) size /= 2;
         targetOrder = new ArrayList<>(Collections.nCopies(size, null));
-        int matched = 0;
+        int previous = -1;
 
         for (int i = 0; i < referenceOrder.size(); i++) {
             ComparedNode child = referenceOrder.get(i);
@@ -192,13 +189,36 @@ final class ComparedNode {
                 targetOrder.add(child);
             } else {
                 // Новые элементы не сдвигают позиции при проверке порядка общих соседей.
-                reordered |= child.targetIndex != matched;
-                matched++;
+                reordered |= child.targetIndex < previous;
+                previous = child.targetIndex;
                 targetOrder.set(child.targetIndex, child);
             }
         }
-        removed = matched < size;
-        targetOrder.removeIf(Objects::isNull);
+        if (reference.kind == Kind.MAP) removed = targetOrder.removeIf(Objects::isNull);
+        else if (targetOrder.contains(null)) includeUnmatched(size);
+    }
+
+    /**
+     * Заполняет пропуски исходными элементами цели. Они сохраняют свои места среди общих
+     * элементов, пока пользователь их не удалит. Индексы эталона остаются неизменными.
+     */
+    private void includeUnmatched(int size) {
+        List<ComparedNode> order = new ArrayList<>(targetOrder.size());
+        int next = 0;
+        for (int i = 0; i < size; i++) {
+            if (targetOrder.get(i) == null) {
+                ComparedNode extra = new ComparedNode(path + "[" + i + "]", null, null, target.children().get(i), i);
+                extra.parent = this;
+                extra.referenceIndex = referenceOrder.size() + i;
+                targetOrder.set(i, extra);
+                order.add(extra);
+            } else {
+                while (referenceOrder.get(next).isAddition()) order.add(referenceOrder.get(next++));
+                order.add(referenceOrder.get(next++));
+            }
+        }
+        order.addAll(referenceOrder.subList(next, referenceOrder.size()));
+        referenceOrder = order;
     }
 
     /** Объединяет поля по строковому ключу. Ключ и его комментарии для общей записи берутся из цели. */
@@ -248,6 +268,8 @@ final class ComparedNode {
 
     /** Собирает результат из решений по дочерним узлам. Совпадение всех детей сохраняет исходный текст цели. */
     Node assemble(Map<ComparedNode, Node> values, boolean reorder, boolean copy, Runnable check) {
+        // До обычной сборки непарный элемент доходит только при выборе «Не удалять».
+        if (isRemoval()) return target;
         // Пустой родитель пропущенных полей нужен лишь там, где он уже был в целевом файле.
         boolean omitEmpty = copy || isAddition();
         Node base = target == null ? reference : target;
@@ -262,11 +284,12 @@ final class ComparedNode {
         for (ComparedNode child : reorder ? referenceOrder : targetOrder) {
             Node value = values.get(child);
             if (value == null) continue;
-            if (child.key != null) result.add(child.key);
-            result.add(value);
+            if (child.key != null) result.add(reorder ? child.key.withSpacing(child.referenceKey()) : child.key);
+            result.add(reorder ? value.withSpacing(child.reference) : value);
         }
 
         if (result.isEmpty() && omitEmpty) return null;
-        return result.equals(base.children()) ? base : base.withChildren(result);
+        Node assembled = result.equals(base.children()) ? base : base.withChildren(result);
+        return reorder && (parent == null || isEmbeddedRoot()) ? assembled.withSpacing(reference) : assembled;
     }
 }

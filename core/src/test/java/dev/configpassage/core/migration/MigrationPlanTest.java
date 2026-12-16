@@ -54,15 +54,17 @@ class MigrationPlanTest {
         assertTrue(ordered.contains("b: 8 # external"));
     }
 
-    /** Пустые коллекции эталона очищают содержимое цели и остаются коллекциями своего типа. */
+    /** Пустые коллекции сохраняют тип. Для списка каждое удаление подтверждается по отдельности. */
     @Test
     void keepsEmptyReferenceContainersWhenAllChildrenAreRemoved() {
         MigrationPlan plan = new MigrationPlan("fields: {}\nitems: []", "fields: {old: null}\nitems: [null, [a], {}]", CHECK);
 
-        assertTrue(plan.changes().isEmpty());
-
+        assertEquals(3, plan.changes().size());
+        assertTrue(plan.changes().stream().allMatch(Change::removal));
+        Map<String, Decision> deletions = Map.of("$.items[0]", new Decision(DELETE),
+                "$.items[1]", new Decision(DELETE), "$.items[2]", new Decision(DELETE));
         for (boolean reorder : List.of(true, false)) {
-            Preview preview = plan.preview(Map.of(), reorder, CHECK);
+            Preview preview = plan.preview(deletions, reorder, CHECK);
             assertEquals(0, preview.unresolved());
             assertYaml("fields: {}\nitems: []", preview.text());
         }
@@ -180,7 +182,7 @@ class MigrationPlanTest {
         }
     }
 
-    /** Внутри списка сохраняет связанный по позиции скаляр. При перестановке удаляет несопоставленный элемент. */
+    /** Внутри списка сохраняет связанный по позиции скаляр. Удаляет несопоставленный элемент по решению. */
     @Test
     void resolvesNestedSequenceItemsAndRetainsTargetOrderOnRequest() {
         MigrationPlan nested = new MigrationPlan("p: [[x, b, c]]", "p: [[a, b]]", CHECK);
@@ -189,7 +191,7 @@ class MigrationPlanTest {
         assertYaml("p: [[a, b, c]]", nested.preview(Map.of("$.p[0][+2]", new Decision(REFERENCE)), true, CHECK).text());
 
         MigrationPlan ordered = new MigrationPlan("p: [two, one, new]", "p: [one, local, two]", CHECK);
-        Map<String, Decision> values = Map.of("$.p[+2]", new Decision(REFERENCE));
+        Map<String, Decision> values = Map.of("$.p[+2]", new Decision(REFERENCE), "$.p[1]", new Decision(DELETE));
         assertYaml("p: [two, one, new]", ordered.preview(values, true, CHECK).text());
         assertYaml("p: [one, two, new]", ordered.preview(values, false, CHECK).text());
     }

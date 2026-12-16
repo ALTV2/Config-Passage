@@ -93,7 +93,7 @@ public final class YamlLayout implements EmbeddedDocument {
         return doc.root;
     }
 
-    /** Записывает корень вложенного YAML с обычными отступами и без разделителей между полями. */
+    /** Записывает корень вложенного YAML с отступами и интервалами собранных узлов. */
     @Override public String replaceRoot(Node root, Runnable check) {
         return replaceRoot(root, check, false);
     }
@@ -124,7 +124,8 @@ public final class YamlLayout implements EmbeddedDocument {
         Node last = root.lastLeaf();
         if (last.isLiteralString() && (last.value.equals("\n") || last.value.endsWith("\n\n")))
             suffix = suffix.replaceFirst("^\n(?:[ \t]*\n)++", "\n");
-        return prefix + new YamlPrinter(root, !suffix.isEmpty(), separateSections).render(check) + suffix;
+        String printed = new YamlPrinter(root, !suffix.isEmpty(), separateSections).render(check);
+        return prefix + (separateSections ? printed : YamlFormatting.apply(root, printed, check)) + suffix;
     }
 
     /** Сохраняет комментарии при удалении корня, убирая теперь пустые маркеры документа и директивы. */

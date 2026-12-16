@@ -108,6 +108,7 @@ final class YamlParser {
         Node parent = parents.peek();
         if (parent != null) parent.commentEnd = Math.max(parent.commentEnd, node.commentEnd);
         node.end = offsetOf(end.getEndMark().orElseThrow());
+        if (node.flow) node.closingBreak = YamlSpacing.flowBreak(text, node.end - 1);
         previous = node;
     }
 
@@ -119,7 +120,9 @@ final class YamlParser {
 
         while (!pendingComments.isEmpty()) {
             Mark start = pendingComments.getFirst().getStartMark().orElseThrow();
-            if (!node.flow && (parents.isEmpty() || start.getColumn() < node.column)) break;
+            // Список без дополнительного отступа и следующий ключ словаря находятся в одной колонке.
+            if (!node.flow && (parents.isEmpty() || start.getColumn() < node.column
+                    || start.getColumn() <= parents.peek().column)) break;
             footer.add(pendingComments.removeFirst());
         }
         node.footer = List.copyOf(footer);
@@ -133,10 +136,12 @@ final class YamlParser {
         Node node = readNode(event, start);
         node.start = offsetOf(start);
         node.end = offsetOf(end);
-        node.column = end.getColumn();
+        node.column = start.getColumn();
         node.before = List.copyOf(pendingComments);
         pendingComments.clear();
         Node parent = parents.peek();
+        node.spacing = YamlSpacing.read(text, node, parent);
+        if (parent != null && parent.flow) node.flowBreak = YamlSpacing.flowBreak(text, node.start);
         if (parent == null) root = node;
         else {
             if (parent.kind == Kind.MAP && parent.children.size() % 2 == 0) validateKey(node, start);

@@ -1,6 +1,7 @@
 package dev.configpassage.core.migration;
 
 import dev.configpassage.core.enums.AdditionMode;
+import dev.configpassage.core.enums.ArrayRemoval;
 import dev.configpassage.core.migration.MigrationPlan.Change;
 import dev.configpassage.core.yaml.YamlKeys;
 import dev.configpassage.core.yaml.embedded.EmbeddedYaml;
@@ -11,6 +12,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -23,6 +25,7 @@ final class PlanIndex {
     private final Map<String, ComparedNode> decisions = new HashMap<>();
     private final List<Change> changes;
     private final AdditionMode mode;
+    private final ArrayRemoval arrayRemoval;
     private boolean hasDeletions;
     private boolean changesWithReorder;
 
@@ -31,48 +34,62 @@ final class PlanIndex {
      *
      * @param root пара корневых узлов, в том числе для двух пустых файлов
      * @param mode граница решения для новых веток и полей копии
+     * @param arrayRemoval правило только для непарных элементов существующих массивов
      * @param placeholder текст заглушки для повторного сопоставления списков
      * @param fields индекс существующих значений запрошенных строк таблицы
      * @param check прерывает обход, если пользователь закрыл окно или запустил новое сравнение
      */
-    PlanIndex(ComparedNode root, AdditionMode mode, String placeholder, ExistingValues fields, Runnable check) {
-        this.mode = mode;
+    PlanIndex(ComparedNode root, AdditionMode mode, ArrayRemoval arrayRemoval,
+              String placeholder, ExistingValues fields, Runnable check) {
+        this.mode = Objects.requireNonNull(mode);
+        this.arrayRemoval = Objects.requireNonNull(arrayRemoval);
         YamlKeys keys = new YamlKeys();
         EmbeddedYaml embedded = new EmbeddedYaml();
         ChangeDetails details = new ChangeDetails();
-        List<Change> additions = new ArrayList<>();
+        List<Change> manualChanges = new ArrayList<>();
         Deque<ComparedNode> pending = new ArrayDeque<>(List.of(root));
 
         while (!pending.isEmpty()) {
             check.run();
             ComparedNode node = pending.pop();
-            boolean expand = mode == AdditionMode.COPY || fields.needsContents(node);
+            boolean expand = inheritsReference() || fields.needsContents(node);
             List<ComparedNode> children = mode == AdditionMode.KEYS && node.isAddition()
                     ? node.newFields(embedded, check) : node.compare(keys, embedded, expand, placeholder, check);
             children.reversed().forEach(pending::push);
             fields.collect(node, check);
-            register(node, details, additions, check);
+            register(node, details, manualChanges, check);
         }
-        changes = List.copyOf(additions);
+        changes = List.copyOf(manualChanges);
     }
 
-    /** Запоминает автоматические операции отдельно от добавлений, чтобы переключение порядка не запускало новый обход. */
-    private void register(ComparedNode node, ChangeDetails details, List<Change> additions, Runnable check) {
+    /** Запоминает автоматические операции отдельно от ручных решений, чтобы переключение порядка не запускало новый обход. */
+    private void register(ComparedNode node, ChangeDetails details, List<Change> manualChanges, Runnable check) {
+        // Как и удалённые поля объекта, такие элементы не участвуют в сборке итогового документа.
+        if (node.isRemoval() && arrayRemoval == ArrayRemoval.AUTO) {
+            hasDeletions = true;
+            return;
+        }
         traversal.add(node);
         hasDeletions |= node.hasAutomaticChange(false);
         changesWithReorder |= node.hasAutomaticChange(true);
         if (!requiresDecision(node)) return;
 
-        additions.add(details.describe(node, check));
+        manualChanges.add(details.describe(node, check));
         decisions.put(node.path, node);
     }
 
-    /** У раскрытого блока решения принадлежат только потомкам. Пустая коллекция остаётся самостоятельным значением. */
-    boolean requiresDecision(ComparedNode node) {
-        return node.editableLeaf() && (mode == AdditionMode.COPY || node.isAddition());
+    /** {@return заполняются ли поля новой копии из эталона до выбора пользователем} */
+    boolean inheritsReference() {
+        return mode == AdditionMode.COPY;
     }
 
-    /** {@return есть ли удаление или перестановка с учётом текущей настройки порядка} */
+    /** В режиме подтверждения спрашиваем о каждом непарном элементе. Для добавлений действует свой режим. */
+    boolean requiresDecision(ComparedNode node) {
+        if (node.isRemoval()) return arrayRemoval == ArrayRemoval.CONFIRM;
+        return node.editableLeaf() && (inheritsReference() || node.isAddition());
+    }
+
+    /** {@return есть ли удаление полей или элементов, перестановка или изменение отступов} */
     boolean hasAutomaticChanges(boolean reorder) {
         return hasDeletions || reorder && changesWithReorder;
     }
@@ -101,7 +118,7 @@ final class PlanIndex {
             check.run();
             if (node.editableLeaf() && fields.needsContents(node)) {
                 ComparedNode copy = ComparedNode.root(root().reference, root().target);
-                return new PlanIndex(copy, mode, placeholder, fields, check);
+                return new PlanIndex(copy, mode, arrayRemoval, placeholder, fields, check);
             }
             fields.collect(node, check);
         }

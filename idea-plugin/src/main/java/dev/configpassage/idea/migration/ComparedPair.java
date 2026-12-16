@@ -2,6 +2,7 @@ package dev.configpassage.idea.migration;
 
 import dev.configpassage.core.enums.AdditionMode;
 import dev.configpassage.core.enums.Choice;
+import dev.configpassage.core.environment.EnvironmentConfig;
 import dev.configpassage.core.migration.MigrationPlan;
 import dev.configpassage.core.migration.MigrationPlan.Decision;
 import dev.configpassage.core.migration.MigrationPlan.Preview;
@@ -26,17 +27,20 @@ public record ComparedPair(EditorSnapshot reference, EditorSnapshot target, Path
      * Предпросмотр для выбранных в одном контуре решений.
      *
      * @param pair пара снимков, на которых рассчитан результат
-     * @param preview итоговый текст и число незаполненных добавлений
+     * @param preview итоговый текст и число нерешённых вопросов
      * @param changed требуется ли запись, включая создание пустого файла
      * @param issue причина запрета записи или пустая строка
      */
     public record Result(ComparedPair pair, Preview preview, boolean changed, String issue) {}
 
     /** Снимает буфер цели и проверяет каталог назначения нового файла до открытия диалога. */
-    static ComparedPair read(EditorSnapshot reference, Path path, String placeholder, AdditionMode mode, Runnable check) {
+    static ComparedPair read(EditorSnapshot reference, Path path, EnvironmentConfig.Fields settings,
+                             AdditionMode mode, Runnable check) {
+        String placeholder = settings.placeholder();
         EditorSnapshot target = Files.notExists(path, LinkOption.NOFOLLOW_LINKS) ? null : EditorSnapshot.capture(path);
         if (target != null) {
-            MigrationPlan plan = new MigrationPlan(reference.text(), target.text(), placeholder, mode, check);
+            MigrationPlan plan = new MigrationPlan(reference.text(), target.text(), placeholder, mode,
+                    settings.arrayRemoval(), check);
             return new ComparedPair(reference, target, path, plan, null, YamlFiles.formatIssue(target.file()));
         }
 
@@ -57,7 +61,14 @@ public record ComparedPair(EditorSnapshot reference, EditorSnapshot target, Path
      * @return текст, необходимость записи и причина возможной блокировки
      */
     public Result preview(boolean byField, Map<String, Decision> decisions, boolean reorder, Runnable check) {
-        Preview preview = (byField ? fields : plan).preview(decisions, reorder, check);
+        MigrationPlan active = byField ? fields : plan;
+        // Незатронутый контур с открытыми вопросами не участвует в частичной записи соседних целей.
+        boolean pending = !active.changes().isEmpty() && !active.inheritsReference();
+        if (decisions.isEmpty() && (pending || target != null && !active.needsMigration(reorder))) {
+            String current = target == null ? "" : target.text();
+            return new Result(this, new Preview(current, active.changes().size(), Map.of(), target == null), false, "");
+        }
+        Preview preview = active.preview(decisions, reorder, check);
         Decision root = decisions.get("$");
         if (target == null && !byField && (plan.changes().isEmpty() || root != null && root.choice() == Choice.REFERENCE)) {
             // При выборе всего файла сохраняем также заголовок и комментарии за пределами корня YAML.

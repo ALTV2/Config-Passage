@@ -26,7 +26,9 @@ public final class YamlDocument {
         ScalarStyle style = ScalarStyle.PLAIN;
         List<CommentEvent> before = List.of(), footer = List.of();
         CommentEvent inline;
-        int start, end, column, commentEnd;
+        int start, end, column, commentEnd, entryLine;
+        YamlSpacing spacing = YamlSpacing.NONE;
+        String flowBreak, closingBreak;
         boolean flow;
 
         /**
@@ -81,7 +83,48 @@ public final class YamlDocument {
 
         /** Меняет только тело строки, перенося комментарии поля цели. При том же тексте сохраняет исходный узел. */
         public Node withLiteralText(String text) {
-            return isLiteralString() && value.equals(text) ? this : literal(text).withFieldComments(this);
+            if (isLiteralString() && value.equals(text)) return this;
+            Node result = literal(text).withFieldComments(this);
+            result.spacing = spacing;
+            return result;
+        }
+
+        /** При вставке самостоятельного значения его внешний отступ и перенос задаёт место в эталоне. */
+        public Node atPositionOf(Node source) {
+            Node result = new Node(this, children, this);
+            result.spacing = source.spacing;
+            result.flowBreak = source.flowBreak;
+            return result;
+        }
+
+        /** Сравнивает только интервалы и отступы, которые можно перенести, не меняя тип значения. */
+        public boolean needsSpacing(Node source) {
+            if (source == null) return false;
+            if (flowBreak != null && source.flowBreak != null && !flowBreak.equals(source.flowBreak)) return true;
+            if (flow && source.flow && !children.isEmpty() && !Objects.equals(closingBreak, source.closingBreak)) return true;
+            return useBlock(source) || !spacing.equals(spacingFrom(source));
+        }
+
+        /** У многострочной коллекции эталона отступы применимы и к исходно компактной записи цели. */
+        private boolean useBlock(Node source) {
+            return flow && !source.flow && !children.isEmpty() && !source.children.isEmpty() && kind == source.kind;
+        }
+
+        /** Собственный отступ переносится только между блоками одной формы. */
+        private YamlSpacing spacingFrom(Node source) {
+            if (useBlock(source) || blockScalar() && source.blockScalar()) return source.spacing;
+            return spacing.following(source.spacing, !before.isEmpty());
+        }
+
+        /** Переносит оформление эталона на отдельную копию, не изменяя исходное дерево или комментарии. */
+        public Node withSpacing(Node source) {
+            if (!needsSpacing(source)) return this;
+            Node result = new Node(this, children, this);
+            if (useBlock(source)) result.flow = false;
+            result.spacing = spacingFrom(source);
+            result.flowBreak = source.flowBreak;
+            result.closingBreak = source.closingBreak;
+            return result;
         }
 
         /** {@return последний узел в порядке печати, от которого зависит граница с окончанием файла} */
@@ -106,6 +149,9 @@ public final class YamlDocument {
             this(content.kind, content.tag, content.value, content.line);
             this.children = children;
             style = content.style;
+            spacing = content.spacing;
+            flowBreak = content.flowBreak;
+            closingBreak = content.closingBreak;
             flow = content.flow;
             footer = content.footer;
             before = field.before;

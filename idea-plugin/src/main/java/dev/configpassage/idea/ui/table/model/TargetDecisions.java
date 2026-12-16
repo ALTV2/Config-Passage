@@ -112,7 +112,7 @@ public final class TargetDecisions {
     String automatic(boolean reorder) {
         if (pair.target() == null) return pair.plan().changes().isEmpty() ? "Создать файл" : "";
         if (pair.plan().hasAutomaticChanges(false)) return "Удаление";
-        return reorder && pair.plan().hasAutomaticChanges(true) ? "Перестановка" : "";
+        return reorder && pair.plan().hasAutomaticChanges(true) ? "Порядок и отступы" : "";
     }
 
     /** {@return есть ли у нового файла поля, которые можно заполнить отдельно} */
